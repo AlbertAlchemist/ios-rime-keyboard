@@ -12,10 +12,10 @@ permissions:
 
 jobs:
   ipa:
-    runs-on: macos-15
+    runs-on: macos-15-intel
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Schemas
         run: make schema
       - name: Archive
@@ -41,10 +41,10 @@ jobs:
         with: {name: ipa-log, path: build.log}
 
   simulator:
-    runs-on: macos-15
+    runs-on: macos-26
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Schemas
         run: make schema
       - name: Build
@@ -57,7 +57,7 @@ jobs:
         run: |
           mkdir shots
           APP=$(find build/dd/Build/Products/Debug-iphonesimulator -maxdepth 1 -name '*.app')
-          ID=$(xcrun simctl list devices available -j | jq -r '[.devices[][]|select(.name|startswith("iPhone 16"))][0].udid')
+          ID=$(xcrun simctl list devices available -j | jq -r '[.devices[][]|select(.name|startswith("iPhone"))][0].udid')
           xcrun simctl boot $ID; xcrun simctl bootstatus $ID -b
           xcrun simctl install $ID "$APP"
           xcrun simctl get_app_container $ID mykeys.app groups
