@@ -2,6 +2,21 @@
 import XCTest
 
 final class AssistantTest: XCTestCase {
+  /// 自签工具改掉的组名写在描述文件里，读不到的话键盘会找不到词库
+  func testGroupNameFromProvisioningProfile() {
+    let plist = """
+    <?xml version="1.0" encoding="UTF-8"?>
+    <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+    <plist version="1.0"><dict><key>Entitlements</key><dict>
+    <key>com.apple.security.application-groups</key><array><string>group.other</string><string>group.mykeys.app.TEAM123456</string></array>
+    </dict></dict></plist>
+    """
+    let profile = Data([0x30, 0x82, 0xFF, 0x00]) + Data(plist.utf8) + Data([0x00, 0xFE, 0x82])
+    XCTAssertEqual(HamsterConstants.groupCandidates(listed: [], profile: profile), ["group.mykeys.app.TEAM123456", "group.mykeys.app", "group.other"])
+    XCTAssertEqual(HamsterConstants.groupCandidates(listed: ["group.mykeys.app.ALT"], profile: nil), ["group.mykeys.app.ALT", "group.mykeys.app"])
+    XCTAssertEqual(HamsterConstants.groupCandidates(listed: [], profile: Data("junk".utf8)), ["group.mykeys.app"])
+  }
+
   func testTranslateTarget() {
     XCTAssertEqual(TranslateTarget.auto.resolved(for: "今天开会"), .english)
     XCTAssertEqual(TranslateTarget.auto.resolved(for: "See you"), .chinese)

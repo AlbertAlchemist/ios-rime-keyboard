@@ -13,11 +13,31 @@ public enum HamsterConstants {
   public static let baseAppGroupName = "group.mykeys.app"
 
   /// 实际可用的 AppGroup ID
-  /// SideStore / AltStore 重签时会改掉组名，并把新名字写进 Info.plist 的 ALTAppGroups
+  /// 自签工具都会改掉组名：SideStore / AltStore 把新名字写进 Info.plist 的 ALTAppGroups，
+  /// iloader 等只写在签名描述文件里，所以两处都看，取第一个真能打开的
   public static let appGroupName: String = {
-    let renamed = Bundle.main.object(forInfoDictionaryKey: "ALTAppGroups") as? [String] ?? []
-    return renamed.first { $0.hasPrefix(baseAppGroupName) } ?? renamed.first ?? baseAppGroupName
+    let listed = Bundle.main.object(forInfoDictionaryKey: "ALTAppGroups") as? [String] ?? []
+    let profile = Bundle.main.url(forResource: "embedded", withExtension: "mobileprovision").flatMap { try? Data(contentsOf: $0) }
+    let candidates = groupCandidates(listed: listed, profile: profile)
+    return candidates.first { FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: $0) != nil } ?? baseAppGroupName
   }()
+
+  /// 可能的组名，最像本应用的排前面
+  static func groupCandidates(listed: [String], profile: Data?) -> [String] {
+    let all = listed + profileGroups(profile) + [baseAppGroupName]
+    return all.filter { $0.hasPrefix(baseAppGroupName) } + all.filter { !$0.hasPrefix(baseAppGroupName) }
+  }
+
+  /// 描述文件是签过名的二进制，中间夹着一段 plist 明文
+  private static func profileGroups(_ profile: Data?) -> [String] {
+    guard let profile,
+          let start = profile.range(of: Data("<?xml".utf8)),
+          let end = profile.range(of: Data("</plist>".utf8), in: start.lowerBound ..< profile.endIndex),
+          let plist = try? PropertyListSerialization.propertyList(from: profile[start.lowerBound ..< end.upperBound], format: nil) as? [String: Any],
+          let entitlements = plist["Entitlements"] as? [String: Any]
+    else { return [] }
+    return entitlements["com.apple.security.application-groups"] as? [String] ?? []
+  }
 
   /// AppGroup 共享目录是否真的可用
   public static let appGroupAvailable =
