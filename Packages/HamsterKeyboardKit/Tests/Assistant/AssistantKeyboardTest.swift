@@ -41,6 +41,21 @@ private final class FakeDocument: NSObject, UITextDocumentProxy {
 
 @MainActor
 final class AssistantKeyboardTest: XCTestCase {
+  /// 随包附带的默认配置必须能读：读不了的话首次启动的部署会中断，键盘打不出中文
+  func testBundledConfiguration() throws {
+    var root = URL(fileURLWithPath: #filePath)
+    for _ in 0 ..< 5 { root.deleteLastPathComponent() }
+    let path = root.appendingPathComponent("Resources/SharedSupport/hamster.yaml")
+    let config = try HamsterConfigurationRepositories.shared.loadFromYAML(path)
+    XCTAssertEqual(config.keyboards?.map(\.name), ["苹果风格", "苹果风格符号1", "苹果风格符号2"])
+    XCTAssertEqual(config.keyboard?.useKeyboardType, "custom(苹果风格)")
+    XCTAssertEqual(config.keyboard?.enableColorSchema, true)
+    XCTAssertEqual(config.rime?.overrideDictFiles, false)
+    // 键盘进程读的是 plist，来回一趟不能丢东西
+    let data = try PropertyListEncoder().encode(config)
+    XCTAssertEqual(try PropertyListDecoder().decode(HamsterConfiguration.self, from: data), config)
+  }
+
   private let samples = ["一段话", "第一段\n第二段😀\n\n\n第三段 end", "\n开头是空行", "结尾是空行\n\n"]
 
   func testReadAll() async {

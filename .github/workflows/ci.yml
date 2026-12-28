@@ -4,6 +4,8 @@ on:
     branches: [main]
     paths-ignore: ['**.md']
   workflow_dispatch:
+    inputs:
+      only: {description: '只跑哪个任务（ipa / tests / simulator，留空为全部）', default: ''}
 concurrency:
   group: build-${{ github.ref }}
   cancel-in-progress: true
@@ -12,6 +14,7 @@ permissions:
 
 jobs:
   ipa:
+    if: ${{ !inputs.only || inputs.only == 'ipa' }}
     runs-on: macos-15-intel
     timeout-minutes: 60
     steps:
@@ -41,6 +44,7 @@ jobs:
         with: {name: ipa-log, path: build.log}
 
   tests:
+    if: ${{ !inputs.only || inputs.only == 'tests' }}
     strategy:
       fail-fast: false
       matrix:
@@ -65,6 +69,7 @@ jobs:
         with: {name: "test-logs-${{ matrix.package }}", path: "test-*.log"}
 
   simulator:
+    if: ${{ !inputs.only || inputs.only == 'simulator' }}
     runs-on: macos-15-intel
     timeout-minutes: 60
     steps:
@@ -86,13 +91,23 @@ jobs:
           xcrun simctl install $ID "$APP"
           xcrun simctl get_app_container $ID mykeys.app groups
           xcrun simctl privacy $ID grant microphone mykeys.app
-          # 第一次打开要部署词库
-          xcrun simctl launch $ID mykeys.app
+          # 第一次打开要部署词库；提前写好日志，部署不成时能看出原因
+          xcrun simctl spawn $ID log stream --level debug --style compact --predicate 'process == "Hamster" AND subsystem != "com.apple.UIKit"' > app.log 2>&1 &
+          sleep 3
+          SIMCTL_CHILD_OS_ACTIVITY_DT_MODE=enable xcrun simctl launch --stderr="$PWD/app-err.log" $ID mykeys.app
           GROUP=$(xcrun simctl get_app_container $ID mykeys.app group.mykeys.app)
-          for i in $(seq 60); do find "$GROUP" -name '*.table.bin' | grep . && break; sleep 5; done
-          find "$GROUP" -maxdepth 3 | head -30
-          sleep 10; xcrun simctl io $ID screenshot shots/app.png
-          for N in keys typing edit clipboard translate voice emoji; do
+          DATA=$(xcrun simctl get_app_container $ID mykeys.app data)
+          sleep 8; xcrun simctl io $ID screenshot shots/first.png
+          OK=0
+          for i in $(seq 60); do
+            test -f "$GROUP/Rime/build/hamster.plist" && ls "$GROUP"/Rime/build/*.table.bin && OK=1 && break
+            grep -m1 -E 'load app data error|init SharedSupport error' app.log app-err.log && break
+            sleep 3
+          done
+          echo "部署完成: $OK"; find "$GROUP" "$DATA/Documents" -maxdepth 3 | sed 's|.*/data/Containers/||' | head -60
+          cat app-err.log app.log | grep -iE 'error|init|deploy|unzip|schema' | cut -c1-400 | head -60
+          sleep 3; xcrun simctl io $ID screenshot shots/app.png
+          for N in keys typing commit numbers edit clipboard translate voice emoji assistant; do
             xcrun simctl terminate $ID mykeys.app || true
             xcrun simctl launch $ID mykeys.app -preview $N
             sleep 12; xcrun simctl io $ID screenshot shots/$N.png
@@ -101,10 +116,8 @@ jobs:
           xcrun simctl terminate $ID mykeys.app || true
           xcrun simctl launch $ID mykeys.app -preview edit
           sleep 12; xcrun simctl io $ID screenshot shots/edit-dark.png
-          xcrun simctl terminate $ID mykeys.app || true
-          xcrun simctl openurl $ID mykeys://mykeys.app/assistant || true
-          sleep 8; xcrun simctl io $ID screenshot shots/settings.png
           ls ~/Library/Logs/DiagnosticReports | grep -i hamster && cp ~/Library/Logs/DiagnosticReports/Hamster* shots/ || true
+          test $OK = 1
       - if: always()
         uses: actions/upload-artifact@v4
-        with: {name: simulator, path: "shots\nsim.log"}
+        with: {name: simulator, path: "shots\nsim.log\napp*.log"}
