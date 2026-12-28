@@ -1,0 +1,6 @@
+#!/bin/sh
+# 代替 ldid：用系统自带的 codesign 给单个可执行文件写入权限信息（安装时 iloader 会重新签名）
+set -e
+T=$(mktemp -d); cp "$2" "$T/bin"
+codesign -f -s - --entitlements "${1#-S}" "$T/bin"
+cp "$T/bin" "$2"; rm -rf "$T"

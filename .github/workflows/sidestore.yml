@@ -29,13 +29,15 @@ jobs:
           git -C Dependencies/SideSign apply -v ../../../ci/patches/sidesign-pr15.patch
           sed -i '' 's/^MARKETING_VERSION = .*/MARKETING_VERSION = 0.7.0-loginfix.1+a6cb0e7b/' Build.xcconfig
           git submodule status; git status --short
-      - run: brew install ldid
+      - run: chmod +x ci/ldid && echo "$PWD/ci" >> $GITHUB_PATH
       - name: Build
         working-directory: src
         run: |
           xcodebuild -version
           make -B build > ../build.log 2>&1 || { grep -E 'error:|BUILD|ARCHIVE' ../build.log | sort -u | head -40; tail -30 ../build.log; exit 1; }
           make fakesign && make ipa | tail -2 && ls -l SideStore.ipa && shasum -a 256 SideStore.ipa
+          A=SideStore.xcarchive/Products/Applications/SideStore.app
+          codesign -d --entitlements - $A/SideStore; codesign -d --entitlements - $A/PlugIns/*.appex/AltWidgetExtension
       - uses: actions/upload-artifact@v4
         with: {name: 'SideStore-${{ matrix.os }}', path: src/SideStore.ipa}
       - if: failure()
