@@ -14,6 +14,9 @@ SUFFIX=${SUFFIX-.$TEAM}
 LOG="$D/renew.log"; now=$(date +%s)
 last=$(cat "$D/last-success" 2>/dev/null || echo 0); age=$(( (now - last) / 86400 ))
 
+# 远程登录时钥匙串是锁着的，不能直接签名；放一个 now 文件再叫醒定时任务，效果等于 --now
+[[ -e "$D/now" ]] && { rm -f "$D/now"; set -- --now; }
+
 say() { print -r -- "$(date '+%m-%d %H:%M') $*" | tee -a "$LOG"; }
 fail() {
   say "失败：$*"
@@ -39,8 +42,11 @@ cd "$D/src" || fail "没有源码目录"
 [[ -f Resources/SharedSupport/SharedSupport.zip ]] || make schema > "$D/schema.log" 2>&1 || fail "准备基础词库出错，见 schema.log"
 [[ -f "$D/dictionary.zip" ]] && cp "$D/dictionary.zip" Resources/SharedSupport/wanxiang-mini.zip
 
-# 丢掉本机缓存的旧描述文件，Xcode 才会去要一份新的 7 天
-grep -lsa "mykeys.app$SUFFIX" "$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles"/*.mobileprovision(N) | while read -r p; do rm -f "$p"; done
+# 把本机缓存的旧描述文件挪走（不删），Xcode 才会去要一份新的 7 天
+mkdir -p "$D/old-profiles"
+for p in "$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles"/*.mobileprovision(N); do
+  grep -qaF "mykeys.app$SUFFIX" "$p" && mv -f "$p" "$D/old-profiles/"
+done
 
 say "开始编译和签名"
 xcodebuild build -project Hamster.xcodeproj -scheme Hamster -configuration Release -destination 'generic/platform=iOS' \
