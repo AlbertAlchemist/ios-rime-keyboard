@@ -100,7 +100,7 @@ jobs:
           sleep 8; xcrun simctl io $ID screenshot shots/first.png
           OK=0
           for i in $(seq 120); do
-            test -f "$GROUP/Rime/build/hamster.plist" && ls "$GROUP"/Rime/build/*.table.bin && OK=1 && break
+            test -f "$GROUP/InputSchema/Rime/build/hamster.plist" && ls "$GROUP"/InputSchema/Rime/build/*.table.bin && OK=1 && break
             grep -m1 -E 'load app data error|init SharedSupport error' app.log app-err.log && break
             sleep 3
           done
