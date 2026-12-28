@@ -1,0 +1,32 @@
+diff --git a/SideStore/AppConstants.swift b/SideStore/AppConstants.swift
+index de03a9c..6b2534f 100644
+--- a/SideStore/AppConstants.swift
++++ b/SideStore/AppConstants.swift
+@@ -64,12 +64,12 @@ public enum AppConstants {
+     public enum Anisette {
+         public static let hiddenBaseDirectoryName     = ".anisette"
+         public static let appSupportSubdirectory      = "SideStore"
+-        public static let defaultDeviceSerialNumber   = "0"
++        public static let defaultDeviceSerialNumber   = "C02000000000"
+         public static let defaultODAMetadataURL       = URL(string: "https://zzz.haus/oda.json")!
+         public static var defaultODAMetadataURLString: String { defaultODAMetadataURL.absoluteString }
+ 
+         // Proxied from upstream SideSign
+-        public static let defaultClientInfo           = Constants.Anisette.defaultClientInfo
++        public static let defaultClientInfo           = "<MacBookPro18,3> <Mac OS X;26.6;25F84> <com.apple.AuthKit/1 (com.apple.akd/1.0)>"
+         public static let defaultUserAgent            = Constants.Anisette.defaultUserAgent
+ 
+         public enum URLs {
+diff --git a/SideStore/Core/Anisette/AnisetteConfigManager.swift b/SideStore/Core/Anisette/AnisetteConfigManager.swift
+index 161f608..1959255 100644
+--- a/SideStore/Core/Anisette/AnisetteConfigManager.swift
++++ b/SideStore/Core/Anisette/AnisetteConfigManager.swift
+@@ -162,7 +162,7 @@ public actor AnisetteConfigManager {
+             if let customDev = config.customDeviceID, !customDev.isEmpty { $0.deviceID = customDev }
+             if let loc = config.customLocale, !loc.isEmpty { $0.locale = loc }
+             if let tz = config.customTimeZone, !tz.isEmpty { $0.timeZone = tz }
+-            if let serial = config.customSerialNumber, !serial.isEmpty { $0.serialNumber = serial }
++            $0.serialNumber = config.customSerialNumber.flatMap { $0.isEmpty ? nil : $0 } ?? AppConstants.Anisette.defaultDeviceSerialNumber
+             if let routing = config.customRoutingInfo, !routing.isEmpty { $0.routingInfo = routing }
+         }
+     }

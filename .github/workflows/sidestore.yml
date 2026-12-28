@@ -1,0 +1,43 @@
+name: SideStore
+on:
+  push:
+    branches: [sidestore]
+permissions:
+  contents: read
+env:
+  SIDESTORE: a6cb0e7b
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: xcode-27, xcode: '27.2'}
+          - {os: macos-15-intel, xcode: '26.3'}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+        with: {path: ci}
+      - name: Source
+        run: |
+          ls -d /Applications/Xcode*
+          echo "DEVELOPER_DIR=$(ls -d /Applications/Xcode_${{ matrix.xcode }}*.app | head -1)/Contents/Developer" >> $GITHUB_ENV
+          git clone -q --branch develop https://github.com/SideStore/SideStore src && cd src
+          git checkout -q $SIDESTORE && git submodule update -q --init --recursive
+          git apply -v ../ci/patches/sidestore-defaults.patch
+          git -C Dependencies/SideSign apply -v ../../../ci/patches/sidesign-pr15.patch
+          sed -i '' 's/^MARKETING_VERSION = .*/MARKETING_VERSION = 0.7.0-loginfix.1+a6cb0e7b/' Build.xcconfig
+          git submodule status; git status --short
+      - run: brew install ldid
+      - name: Build
+        working-directory: src
+        run: |
+          xcodebuild -version
+          make -B build > ../build.log 2>&1 || { grep -E 'error:|BUILD|ARCHIVE' ../build.log | sort -u | head -40; tail -30 ../build.log; exit 1; }
+          make fakesign && make ipa | tail -2 && ls -l SideStore.ipa && shasum -a 256 SideStore.ipa
+      - uses: actions/upload-artifact@v4
+        with: {name: 'SideStore-${{ matrix.os }}', path: src/SideStore.ipa}
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with: {name: 'log-${{ matrix.os }}', path: build.log}
