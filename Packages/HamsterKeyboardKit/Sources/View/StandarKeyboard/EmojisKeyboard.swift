@@ -46,7 +46,20 @@ final class EmojisKeyboard: UIView, UICollectionViewDataSource, UICollectionView
       delete.widthAnchor.constraint(equalToConstant: 48),
     ])
     pin(UIStackView(.vertical, spacing: 4, equal: false, [collection, bar]), inset: 6)
+    // 列表自己没有高度，不定死的话整个键盘会缩成一条
+    heightConstraint.priority = .defaultHigh
+    heightConstraint.isActive = true
     highlight(0)
+  }
+
+  /// 和主键盘一样高：四行按键
+  private lazy var heightConstraint = heightAnchor.constraint(equalToConstant: rowsHeight)
+  private var rowsHeight: CGFloat { KeyboardLayoutConfiguration.standard(for: keyboardContext).rowHeight * 4 }
+
+  override func layoutSubviews() {
+    super.layoutSubviews()
+    // 横竖屏切换后行高不同
+    if heightConstraint.constant != rowsHeight { heightConstraint.constant = rowsHeight }
   }
 
   @available(*, unavailable)
