@@ -50,6 +50,7 @@ open class KeyboardInputViewController: UIInputViewController, KeyboardControlle
     setupRIME()
     viewWillSetupKeyboard()
     viewWillSyncWithContext()
+    setupVoiceInput()
 
     // fix: 屏幕边缘按键触摸延迟
     // https://stackoverflow.com/questions/39813245/touchesbeganwithevent-is-delayed-at-left-edge-of-screen
@@ -64,6 +65,30 @@ open class KeyboardInputViewController: UIInputViewController, KeyboardControlle
   override open func viewDidAppear(_ animated: Bool) {
     super.viewDidAppear(animated)
 //    viewWillHandleDictationResult()
+    if hasFullAccess { ClipboardRecorder.check() }
+  }
+
+  override open func viewWillDisappear(_ animated: Bool) {
+    super.viewWillDisappear(animated)
+    keyboardContext.toolPanel = nil
+    keyboardContext.voiceInput.close()
+  }
+
+  /// 语音识别的文字上屏
+  private func setupVoiceInput() {
+    let voice = keyboardContext.voiceInput
+    if hasFullAccess { voice.attach(to: view) }
+    voice.onText = { [weak self] text in
+      guard let self = self else { return }
+      let isTraditional = self.rimeContext.isTraditionalMode(self.simplifiedModeKey)
+      self.textDocumentProxy.insertText(isTraditional ? text.traditionalChinese : text)
+      self.keyboardContext.toolPanel = nil
+    }
+  }
+
+  /// 方案里控制简繁的开关名
+  var simplifiedModeKey: String {
+    keyboardContext.hamsterConfiguration?.rime?.keyValueOfSwitchSimplifiedAndTraditional ?? ""
   }
 
   override open func viewDidLayoutSubviews() {
@@ -107,6 +132,9 @@ open class KeyboardInputViewController: UIInputViewController, KeyboardControlle
       calloutContext: calloutContext,
       rimeContext: rimeContext
     )
+
+    // 键盘再次出现时会重建视图，先移除旧的，避免越积越多占内存
+    view.subviews.filter { $0 is KeyboardRootView }.forEach { $0.removeFromSuperview() }
 
     // 设置键盘的View
     keyboardRootView.translatesAutoresizingMaskIntoConstraints = false
@@ -469,6 +497,8 @@ open class KeyboardInputViewController: UIInputViewController, KeyboardControlle
 
   open func deleteBackward() {
     guard !rimeContext.userInputKey.isEmpty else {
+      // 联想词还显示着：收起，同时照常删字
+      if rimeContext.isPredicting { rimeContext.reset() }
       // 获取光标前后上下文，用于删除需要光标居中的符号
       let beforeInput = self.textDocumentProxy.documentContextBeforeInput ?? ""
       let afterInput = self.textDocumentProxy.documentContextAfterInput ?? ""
@@ -504,6 +534,7 @@ open class KeyboardInputViewController: UIInputViewController, KeyboardControlle
   }
 
   open func insertSymbol(_ symbol: Symbol) {
+    if rimeContext.isPredicting { rimeContext.reset() }
     // 检测是否需要顶字上屏
     if !rimeContext.userInputKey.isEmpty {
       // 内嵌模式需要先清空
@@ -585,12 +616,16 @@ open class KeyboardInputViewController: UIInputViewController, KeyboardControlle
   }
 
   open func openUrl(_ url: URL?) {
-    let selector = sel_registerName("openURL:")
+    guard let url = url else { return }
+    // iOS 18 起旧的 openURL: 不再生效，要找到 UIApplication 用新方法打开
     var responder = self as UIResponder?
-    while let r = responder, !r.responds(to: selector) {
-      responder = r.next
+    while let current = responder {
+      if let application = current as? UIApplication {
+        application.open(url, options: [:], completionHandler: nil)
+        return
+      }
+      responder = current.next
     }
-    _ = responder?.perform(selector, with: url)
   }
 
   open func resetInputEngine() {
@@ -599,6 +634,7 @@ open class KeyboardInputViewController: UIInputViewController, KeyboardControlle
 
   open func insertRimeKeyCode(_ keyCode: Int32) {
     guard rimeContext.tryHandleInputCode(keyCode) else {
+      if rimeContext.isPredicting { rimeContext.reset() }
       tryHandleSpecificCode(keyCode)
       return
     }

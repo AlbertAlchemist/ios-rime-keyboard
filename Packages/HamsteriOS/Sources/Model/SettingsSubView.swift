@@ -39,6 +39,9 @@ public enum SettingsSubView: String {
   /// 关于页面
   case about
 
+  /// 翻译与语音页面
+  case assistant
+
   /// 主页面
   case main
 

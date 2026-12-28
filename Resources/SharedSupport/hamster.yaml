@@ -15,19 +15,19 @@ toolbar:
   # 是否开启工具栏
   enableToolbar: true
   # 显示键盘 icon 按钮
-  displayAppIconButton: false
+  displayAppIconButton: true
   # 显示键盘 dissmiss 按钮
-  displayKeyboardDismissButton: false
+  displayKeyboardDismissButton: true
   # 工具栏总高度
-  heightOfToolbar: 50
+  heightOfToolbar: 55
   # 拼写区高度(剩余高度由候选文字占用)
-  heightOfCodingArea: 10
+  heightOfCodingArea: 20
   # 拼写区字体大小
   codingAreaFontSize: 12
   # 候选文字索引字体大小
   candidateLabelFontSize: 12
   # 候选文字字体大小
-  candidateWordFontSize: 18
+  candidateWordFontSize: 20
   # 候选文字备注信息字体大小。
   # 对应 rime 候选字的 comment 信息
   candidateCommentFontSize: 12
@@ -45,13 +45,13 @@ keyboard:
   # chinese: 中文26键
   # chineseNineGrid: 中文九宫格
   # custom(name): 自定义键盘，其中 name 对应自定义键盘配置(customizeKeyboards)中的 name。如: custom(中文26键)
-  useKeyboardType: chinese
+  useKeyboardType: custom(苹果风格)
   # 关闭划动文本显示
   disableSwipeLabel: false
   # 上下显示划动文本不规则布局
   swipeLabelUpAndDownIrregularLayout: false
   # 上下显示划动文本规则布局
-  swipeLabelUpAndDownLayout: false
+  swipeLabelUpAndDownLayout: true
   # 上划显示到左侧
   upSwipeOnLeft: true
   # 显示按键气泡
@@ -59,9 +59,9 @@ keyboard:
   # 启用按键声
   enableKeySounds: true
   # 启用触控反馈
-  enableHapticFeedback: false
+  enableHapticFeedback: true
   # 反馈强度
-  hapticFeedbackIntensity: 3
+  hapticFeedbackIntensity: 1
   # 启用分号按键
   displaySemicolonButton: false
   # 启用符号按键
@@ -81,19 +81,19 @@ keyboard:
   # 启用数字九宫格键盘
   enableNineGridOfNumericKeyboard: true
   # 数字九宫格键盘：数字键是否由 RIME 处理
-  numberKeyProcessByRimeOnNineGridOfNumericKeyboard: false
+  numberKeyProcessByRimeOnNineGridOfNumericKeyboard: true
   # 数字九宫格键盘：左侧符号列表符号是否由 RIME 处理
-  leftSymbolProcessByRimeOnNineGridOfNumericKeyboard: false
+  leftSymbolProcessByRimeOnNineGridOfNumericKeyboard: true
   # 数字九宫格键盘：键盘右侧符号是否由 RIME 处理
-  rightSymbolProcessByRimeOnNineGridOfNumericKeyboard: false
+  rightSymbolProcessByRimeOnNineGridOfNumericKeyboard: true
 
   symbolsOfGridOfNumericKeyboard:
     - +
     - "-"
     - "*"
     - /
-  lockShiftState: true
-  enableEmbeddedInputMode: false
+  lockShiftState: false
+  enableEmbeddedInputMode: true
   widthOfOneHandedKeyboard: 80
   symbolsOfCursorBack:
     - '""'
@@ -137,11 +137,11 @@ keyboard:
   showCurrentInputSchemaNameOnLoadingTextForSpaceButton: false
 
   # 是否启用配色方案
-  enableColorSchema: false
+  enableColorSchema: true
   # 浅色模式下配色
-  useColorSchemaForLight: ""
+  useColorSchemaForLight: apple_light
   # 暗色模式下配色
-  useColorSchemaForDark: ""
+  useColorSchemaForDark: apple_dark
 
   # 中文26键显示大写字符
   showUppercasedCharacterOnChineseKeyboard: true
@@ -151,6 +151,44 @@ keyboard:
 
   # 配色方案（色值为 16 进制 BGR 顺序）
   colorSchemas:
+    - schemaName: apple_light
+      name: 苹果浅色
+      author: custom
+      back_color: "0x01E8E4E2"
+      button_back_color: "0xFFFFFFFF"
+      button_pressed_back_color: "0xFFD6D2D0"
+      button_front_color: "0xFF000000"
+      button_pressed_front_color: "0xFF000000"
+      button_swipe_front_color: "0xFF8E8A8A"
+      border_color: "0xFFFFFFFF"
+      text_color: "0xFF000000"
+      hilited_candidate_back_color: "0xFFFFFFFF"
+      hilited_candidate_text_color: "0xFF000000"
+      hilited_comment_text_color: "0xFF8E8A8A"
+      hilited_candidate_label_color: "0xFF000000"
+      candidate_text_color: "0xFF000000"
+      comment_text_color: "0xFF8E8A8A"
+      label_color: "0xFF000000"
+      corner_radius: 9 # 只能是整数
+    - schemaName: apple_dark
+      name: 苹果深色
+      author: custom
+      back_color: "0x01171717"
+      button_back_color: "0xFF3D3D3D"
+      button_pressed_back_color: "0xFF7D7D7D"
+      button_front_color: "0xFFFFFFFF"
+      button_pressed_front_color: "0xFFFFFFFF"
+      button_swipe_front_color: "0xFFA0A0A0"
+      border_color: "0xFF3D3D3D"
+      text_color: "0xFFFFFFFF"
+      hilited_candidate_back_color: "0xFF3D3D3D"
+      hilited_candidate_text_color: "0xFFFFFFFF"
+      hilited_comment_text_color: "0xFFA0A0A0"
+      hilited_candidate_label_color: "0xFFFFFFFF"
+      candidate_text_color: "0xFFFFFFFF"
+      comment_text_color: "0xFFA0A0A0"
+      label_color: "0xFFFFFFFF"
+      corner_radius: 9 # 只能是整数
     - schemaName: hamster_dark
       name: 仓・深色／Hamster Dark
       author: Morse <morse.hsiao@gmail.com>
@@ -196,13 +234,13 @@ rime:
   keyValueOfSwitchSimplifiedAndTraditional: s2t
   # RIME 重新部署时，是否覆盖词库文件
   # 如果使用自造词，需要改为 false, 否则部署时会覆盖键盘自造词文件
-  overrideDictFiles: true
+  overrideDictFiles: false
   # 覆盖词库文件的正则表达式
   # 使用场景：
   # 在开启 overrideDictFiles 后，每次重新部署会按照正则表达式符合的条件翻盖文件
   regexOnOverrideDictFiles:
     - "^.*[.]userdb.*$"
-    - "^.*[.]txt$"
+    - "^.*habit[.]txt$"
   # 拷贝键盘文件至应用沙盒目录的正则表达式，只会拷贝并覆盖符合表达式的文件。
   # 正则表达式为空时，则使用默认值 ["^.*[.]userdb.*$", "^.*[.]txt$"]
   # 使用场景：在文件管理功能中，拷贝键盘词库文件至应用
@@ -2038,3 +2076,155 @@ keyboards:
         rowHeight:
           portrait: 50
           landscape: 40
+
+# 苹果布局
+keyboards:
+  - name: 苹果风格
+    isPrimary: true
+    rows:
+      - keys:
+          - {action: "characterMargin(q)", width: "percentage(0.0092)"}
+          - {action: "character(q)", width: "available", swipe: [{direction: up, action: "symbol(1)", label: "1", display: false, processByRIME: false}]}
+          - {action: "character(w)", width: "available", swipe: [{direction: up, action: "symbol(2)", label: "2", display: false, processByRIME: false}]}
+          - {action: "character(e)", width: "available", swipe: [{direction: up, action: "symbol(3)", label: "3", display: false, processByRIME: false}]}
+          - {action: "character(r)", width: "available", swipe: [{direction: up, action: "symbol(4)", label: "4", display: false, processByRIME: false}]}
+          - {action: "character(t)", width: "available", swipe: [{direction: up, action: "symbol(5)", label: "5", display: false, processByRIME: false}]}
+          - {action: "character(y)", width: "available", swipe: [{direction: up, action: "symbol(6)", label: "6", display: false, processByRIME: false}]}
+          - {action: "character(u)", width: "available", swipe: [{direction: up, action: "symbol(7)", label: "7", display: false, processByRIME: false}]}
+          - {action: "character(i)", width: "available", swipe: [{direction: up, action: "symbol(8)", label: "8", display: false, processByRIME: false}]}
+          - {action: "character(o)", width: "available", swipe: [{direction: up, action: "symbol(9)", label: "9", display: false, processByRIME: false}]}
+          - {action: "character(p)", width: "available", swipe: [{direction: up, action: "symbol(0)", label: "0", display: false, processByRIME: false}]}
+          - {action: "characterMargin(p)", width: "percentage(0.0092)"}
+      - keys:
+          - {action: "characterMargin(a)", width: "percentage(0.0583)"}
+          - {action: "character(a)", width: "available"}
+          - {action: "character(s)", width: "available"}
+          - {action: "character(d)", width: "available"}
+          - {action: "character(f)", width: "available"}
+          - {action: "character(g)", width: "available"}
+          - {action: "character(h)", width: "available"}
+          - {action: "character(j)", width: "available"}
+          - {action: "character(k)", width: "available"}
+          - {action: "character(l)", width: "available"}
+          - {action: "characterMargin(l)", width: "percentage(0.0583)"}
+      - keys:
+          - {action: "none", width: "percentage(0.0092)"}
+          - {action: "shift", width: "percentage(0.1292)"}
+          - {action: "none", width: "percentage(0.0177)"}
+          - {action: "character(z)", width: "available"}
+          - {action: "character(x)", width: "available"}
+          - {action: "character(c)", width: "available"}
+          - {action: "character(v)", width: "available"}
+          - {action: "character(b)", width: "available"}
+          - {action: "character(n)", width: "available"}
+          - {action: "character(m)", width: "available"}
+          - {action: "none", width: "percentage(0.0177)"}
+          - {action: "backspace", width: "percentage(0.1292)"}
+          - {action: "none", width: "percentage(0.0092)"}
+      - keys:
+          - {action: "none", width: "percentage(0.0092)"}
+          - {action: "keyboardType(custom(苹果风格符号1))", width: {portrait: "available", landscape: "percentage(0.2)"}, label: "符"}
+          - {action: "keyboardType(numericNineGrid)", width: "available", label: "123", swipe: [{direction: up, action: "shortCommand(#中英切换)", label: "英", display: false, processByRIME: false}]}
+          - {action: "character(,)", width: "available"}
+          - {action: "space", width: "percentage(0.4)"}
+          - {action: "character(.)", width: "available"}
+          - {action: "enter", width: {portrait: "available", landscape: "percentage(0.2)"}}
+          - {action: "none", width: "percentage(0.0092)"}
+  - name: 苹果风格符号1
+    isPrimary: false
+    rows:
+      - keys:
+          - {action: "none", width: "percentage(0.0092)"}
+          - {action: "symbol(1)", width: "available"}
+          - {action: "symbol(2)", width: "available"}
+          - {action: "symbol(3)", width: "available"}
+          - {action: "symbol(4)", width: "available"}
+          - {action: "symbol(5)", width: "available"}
+          - {action: "symbol(6)", width: "available"}
+          - {action: "symbol(7)", width: "available"}
+          - {action: "symbol(8)", width: "available"}
+          - {action: "symbol(9)", width: "available"}
+          - {action: "symbol(0)", width: "available"}
+          - {action: "none", width: "percentage(0.0092)"}
+      - keys:
+          - {action: "none", width: "percentage(0.0092)"}
+          - {action: "symbol(-)", width: "available"}
+          - {action: "symbol(/)", width: "available"}
+          - {action: "symbol(:)", width: "available"}
+          - {action: "symbol(;)", width: "available"}
+          - {action: "symbol(()", width: "available"}
+          - {action: "symbol())", width: "available"}
+          - {action: "symbol(¥)", width: "available"}
+          - {action: "symbol(@)", width: "available"}
+          - {action: "symbol(“)", width: "available"}
+          - {action: "symbol(”)", width: "available"}
+          - {action: "none", width: "percentage(0.0092)"}
+      - keys:
+          - {action: "none", width: "percentage(0.0092)"}
+          - {action: "keyboardType(custom(苹果风格符号2))", width: "percentage(0.1292)", label: "#+="}
+          - {action: "none", width: "percentage(0.0177)"}
+          - {action: "symbol(°)", width: "available"}
+          - {action: "symbol(，)", width: "available"}
+          - {action: "symbol(、)", width: "available"}
+          - {action: "symbol(?)", width: "available"}
+          - {action: "symbol(!)", width: "available"}
+          - {action: "symbol(.)", width: "available"}
+          - {action: "none", width: "percentage(0.0177)"}
+          - {action: "backspace", width: "percentage(0.1292)"}
+          - {action: "none", width: "percentage(0.0092)"}
+      - keys:
+          - {action: "none", width: "percentage(0.0092)"}
+          - {action: "keyboardType(custom(苹果风格))", width: "percentage(0.1235)", label: "拼音"}
+          - {action: "keyboardType(numericNineGrid)", width: "percentage(0.1235)", label: "123"}
+          - {action: "space", width: "available"}
+          - {action: "enter", width: "percentage(0.247)"}
+          - {action: "none", width: "percentage(0.0092)"}
+  - name: 苹果风格符号2
+    isPrimary: false
+    rows:
+      - keys:
+          - {action: "none", width: "percentage(0.0092)"}
+          - {action: "symbol([)", width: "available"}
+          - {action: "symbol(])", width: "available"}
+          - {action: "symbol({)", width: "available"}
+          - {action: "symbol(})", width: "available"}
+          - {action: "symbol(#)", width: "available"}
+          - {action: "symbol(%)", width: "available"}
+          - {action: "symbol(^)", width: "available"}
+          - {action: "symbol(*)", width: "available"}
+          - {action: "symbol(+)", width: "available"}
+          - {action: "symbol(=)", width: "available"}
+          - {action: "none", width: "percentage(0.0092)"}
+      - keys:
+          - {action: "none", width: "percentage(0.0092)"}
+          - {action: "symbol(_)", width: "available"}
+          - {action: "symbol(—)", width: "available"}
+          - {action: "symbol(\\)", width: "available"}
+          - {action: "symbol(|)", width: "available"}
+          - {action: "symbol(~)", width: "available"}
+          - {action: "symbol(«)", width: "available"}
+          - {action: "symbol(»)", width: "available"}
+          - {action: "symbol($)", width: "available"}
+          - {action: "symbol(&)", width: "available"}
+          - {action: "symbol(.)", width: "available"}
+          - {action: "none", width: "percentage(0.0092)"}
+      - keys:
+          - {action: "none", width: "percentage(0.0092)"}
+          - {action: "keyboardType(custom(苹果风格符号1))", width: "percentage(0.1292)", label: "1#+"}
+          - {action: "none", width: "percentage(0.0177)"}
+          - {action: "symbol(...)", width: "available"}
+          - {action: "symbol(，)", width: "available"}
+          - {action: "keyboardType(emojis)", width: "available"}
+          - {action: "symbol(?)", width: "available"}
+          - {action: "symbol(!)", width: "available"}
+          - {action: "symbol(')", width: "available"}
+          - {action: "none", width: "percentage(0.0177)"}
+          - {action: "backspace", width: "percentage(0.1292)"}
+          - {action: "none", width: "percentage(0.0092)"}
+      - keys:
+          - {action: "none", width: "percentage(0.0092)"}
+          - {action: "keyboardType(custom(苹果风格))", width: "percentage(0.1235)", label: "拼音"}
+          - {action: "keyboardType(numericNineGrid)", width: "percentage(0.1235)", label: "123"}
+          - {action: "space", width: "available"}
+          - {action: "enter", width: "percentage(0.247)"}
+          - {action: "none", width: "percentage(0.0092)"}

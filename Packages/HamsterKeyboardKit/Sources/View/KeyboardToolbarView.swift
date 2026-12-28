@@ -27,43 +27,34 @@ class KeyboardToolbarView: NibLessView {
   private var oldBounds: CGRect = .zero
   private var subscriptions = Set<AnyCancellable>()
 
-  /// 常用功能项: 仓输入法App
-  lazy var iconButton: UIButton = {
-    let button = UIButton(type: .custom)
-    button.translatesAutoresizingMaskIntoConstraints = false
-    button.setImage(UIImage(systemName: "r.circle"), for: .normal)
-    button.setPreferredSymbolConfiguration(.init(font: .systemFont(ofSize: 18), scale: .default), forImageIn: .normal)
-    button.tintColor = style.toolbarButtonFrontColor
-    button.backgroundColor = style.toolbarButtonBackgroundColor
-    button.addTarget(self, action: #selector(openHamsterAppTouchDownAction), for: .touchDown)
-    button.addTarget(self, action: #selector(openHamsterAppTouchUpAction), for: .touchUpInside)
-    button.addTarget(self, action: #selector(touchCancel), for: .touchCancel)
-    button.addTarget(self, action: #selector(touchCancel), for: .touchUpOutside)
+  // MARK: - 常用功能按钮
 
-    return button
-  }()
+  /// 打开 App
+  private lazy var iconButton = makeButton(symbol: "gearshape", label: "设置") { [weak self] in
+    self?.actionHandler.handle(.release, on: .url(URL(string: "\(HamsterConstants.appURL)/main"), id: "openHamster"))
+  }
 
-  /// 解散键盘 Button
-  lazy var dismissKeyboardButton: UIButton = {
-    let button = UIButton(type: .custom)
-    button.translatesAutoresizingMaskIntoConstraints = false
-    button.setImage(UIImage(systemName: "chevron.down.circle"), for: .normal)
-    button.setPreferredSymbolConfiguration(.init(font: .systemFont(ofSize: 18), scale: .default), forImageIn: .normal)
-    button.tintColor = style.toolbarButtonFrontColor
-    button.backgroundColor = style.toolbarButtonBackgroundColor
-    button.addTarget(self, action: #selector(dismissKeyboardTouchDownAction), for: .touchDown)
-    button.addTarget(self, action: #selector(dismissKeyboardTouchUpAction), for: .touchUpInside)
-    button.addTarget(self, action: #selector(touchCancel), for: .touchCancel)
-    button.addTarget(self, action: #selector(touchCancel), for: .touchUpOutside)
-    return button
-  }()
+  private lazy var clipboardButton = makeButton(symbol: "doc.on.clipboard", label: "剪贴板") { [weak self] in self?.toggle(.clipboard) }
+  private lazy var editButton = makeButton(symbol: "character.cursor.ibeam", label: "编辑") { [weak self] in self?.toggle(.edit) }
+  private lazy var languageButton = makeButton(label: "中英切换") { [weak self] in self?.send(.switchChineseOrEnglish) }
+  private lazy var scriptButton = makeButton(label: "简繁切换") { [weak self] in self?.send(.simplifiedTraditionalSwitch) }
+  private lazy var translateButton = makeButton(symbol: "translate", fallback: "character.book.closed", label: "翻译") { [weak self] in self?.toggle(.translate) }
+  private lazy var voiceButton = makeButton(symbol: "mic", label: "语音") { [weak self] in self?.toggleVoice() }
 
-  // TODO: 常用功能栏
-  lazy var commonFunctionBar: UIView = {
-    let view = UIView(frame: .zero)
-    view.translatesAutoresizingMaskIntoConstraints = false
-    return view
-  }()
+  /// 收起键盘
+  private lazy var dismissKeyboardButton = makeButton(symbol: "chevron.down", label: "收起键盘") { [weak self] in
+    self?.actionHandler.handle(.release, on: .dismissKeyboard)
+  }
+
+  private var buttons: [UIButton] {
+    var buttons = [clipboardButton, editButton, languageButton, scriptButton, translateButton, voiceButton]
+    if keyboardContext.displayAppIconButton { buttons.insert(iconButton, at: 0) }
+    if keyboardContext.displayKeyboardDismissButton { buttons.append(dismissKeyboardButton) }
+    return buttons
+  }
+
+  /// 常用功能栏
+  private lazy var commonFunctionBar = UIStackView(.horizontal, spacing: 0, buttons)
 
   /// 候选文字视图
   lazy var candidateBarView: CandidateBarView = {
@@ -110,61 +101,96 @@ class KeyboardToolbarView: NibLessView {
 
   override func constructViewHierarchy() {
     addSubview(commonFunctionBar)
-    if keyboardContext.displayAppIconButton {
-      commonFunctionBar.addSubview(iconButton)
-    }
-    if keyboardContext.displayKeyboardDismissButton {
-      commonFunctionBar.addSubview(dismissKeyboardButton)
-    }
   }
 
   override func activateViewConstraints() {
-    var constraints: [NSLayoutConstraint] = [
+    NSLayoutConstraint.activate([
       commonFunctionBar.topAnchor.constraint(equalTo: topAnchor),
       commonFunctionBar.bottomAnchor.constraint(equalTo: bottomAnchor),
-      commonFunctionBar.leadingAnchor.constraint(equalTo: leadingAnchor),
-      commonFunctionBar.trailingAnchor.constraint(equalTo: trailingAnchor),
-    ]
-
-    if keyboardContext.displayAppIconButton {
-      constraints.append(contentsOf: [
-        iconButton.leadingAnchor.constraint(equalTo: commonFunctionBar.leadingAnchor),
-        iconButton.heightAnchor.constraint(equalTo: iconButton.widthAnchor),
-        iconButton.topAnchor.constraint(lessThanOrEqualTo: commonFunctionBar.topAnchor),
-        commonFunctionBar.bottomAnchor.constraint(greaterThanOrEqualTo: iconButton.bottomAnchor),
-        iconButton.centerYAnchor.constraint(equalTo: commonFunctionBar.centerYAnchor),
-      ])
-    }
-
-    if keyboardContext.displayKeyboardDismissButton {
-      constraints.append(contentsOf: [
-        dismissKeyboardButton.heightAnchor.constraint(equalTo: dismissKeyboardButton.widthAnchor),
-        dismissKeyboardButton.trailingAnchor.constraint(equalTo: commonFunctionBar.trailingAnchor),
-        dismissKeyboardButton.topAnchor.constraint(lessThanOrEqualTo: commonFunctionBar.topAnchor),
-        commonFunctionBar.bottomAnchor.constraint(greaterThanOrEqualTo: dismissKeyboardButton.bottomAnchor),
-        dismissKeyboardButton.centerYAnchor.constraint(equalTo: commonFunctionBar.centerYAnchor),
-      ])
-    }
-
-    NSLayoutConstraint.activate(constraints)
+      commonFunctionBar.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 4),
+      commonFunctionBar.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -4),
+    ])
   }
 
   override func setupAppearance() {
     self.style = appearance.candidateBarStyle
-    if keyboardContext.displayAppIconButton {
-      iconButton.tintColor = style.toolbarButtonFrontColor
+    updateButtons()
+  }
+
+  private func makeButton(symbol: String? = nil, fallback: String = "", label: String, action: @escaping () -> Void) -> UIButton {
+    let button = UIButton(type: .system)
+    if let symbol = symbol {
+      let configuration = UIImage.SymbolConfiguration(pointSize: 19)
+      button.setImage(UIImage(systemName: symbol, withConfiguration: configuration) ?? UIImage(systemName: fallback, withConfiguration: configuration), for: .normal)
     }
-    if keyboardContext.displayKeyboardDismissButton {
-      dismissKeyboardButton.tintColor = style.toolbarButtonFrontColor
+    button.accessibilityLabel = label
+    button.addAction(UIAction { _ in action() }, for: .touchUpInside)
+    return button
+  }
+
+  /// 「中/英」这样的切换键：当前的一个用正常颜色，另一个变淡
+  private func setSwitch(_ button: UIButton, _ first: String, _ second: String, isFirst: Bool) {
+    let color = style.toolbarButtonFrontColor
+    let dim = color.withAlphaComponent(0.35)
+    let title = NSMutableAttributedString()
+    title.append(NSAttributedString(string: first, attributes: [.font: UIFont.systemFont(ofSize: isFirst ? 18 : 13), .foregroundColor: isFirst ? color : dim]))
+    title.append(NSAttributedString(string: "/", attributes: [.font: UIFont.systemFont(ofSize: 13), .foregroundColor: dim]))
+    title.append(NSAttributedString(string: second, attributes: [.font: UIFont.systemFont(ofSize: isFirst ? 13 : 18), .foregroundColor: isFirst ? dim : color]))
+    UIView.performWithoutAnimation {
+      button.setAttributedTitle(title, for: .normal)
+      button.layoutIfNeeded()
     }
+    button.accessibilityValue = isFirst ? first : second
+  }
+
+  private func updateButtons() {
+    let panel = keyboardContext.toolPanel
+    let color = style.toolbarButtonFrontColor
+    buttons.forEach { $0.tintColor = color }
+    if panel == .clipboard { clipboardButton.tintColor = .systemBlue }
+    if panel == .edit { editButton.tintColor = .systemBlue }
+    if panel == .translate { translateButton.tintColor = .systemBlue }
+    if panel == .voice { voiceButton.tintColor = .systemBlue }
+
+    let key = keyboardContext.hamsterConfiguration?.rime?.keyValueOfSwitchSimplifiedAndTraditional ?? ""
+    setSwitch(languageButton, "中", "英", isFirst: !rimeContext.asciiMode)
+    setSwitch(scriptButton, "简", "繁", isFirst: !rimeContext.isTraditionalMode(key))
+  }
+
+  private func send(_ command: ShortcutCommand) {
+    actionHandler.handle(.release, on: .shortCommand(command))
+    updateButtons()
+  }
+
+  private func toggle(_ panel: ToolPanel) {
+    if keyboardContext.toolPanel == .voice { keyboardContext.voiceInput.cancel() }
+    keyboardContext.toolPanel = keyboardContext.toolPanel == panel ? nil : panel
+  }
+
+  private func toggleVoice() {
+    let isOpen = keyboardContext.toolPanel == .voice
+    toggle(.voice)
+    if !isOpen { keyboardContext.voiceInput.start(holding: false) }
   }
 
   func combine() {
+    // 面板开关、方案选项变化时更新按钮
+    keyboardContext.$toolPanel
+      .receive(on: DispatchQueue.main)
+      .sink { [weak self] _ in self?.updateButtons() }
+      .store(in: &subscriptions)
+    rimeContext.$optionState
+      .receive(on: DispatchQueue.main)
+      .sink { [weak self] _ in self?.updateButtons() }
+      .store(in: &subscriptions)
+
     rimeContext.userInputKeyPublished
       .receive(on: DispatchQueue.main)
       .sink { [weak self] in
         guard let self = self else { return }
-        let isEmpty = $0.isEmpty
+        // 联想时没有编码但有候选词，也要显示候选栏
+        let isEmpty = $0.isEmpty && self.rimeContext.suggestions.isEmpty
+        if isEmpty, self.commonFunctionBar.isHidden { self.updateButtons() }
         self.commonFunctionBar.isHidden = !isEmpty
         self.candidateBarView.isHidden = isEmpty
 
@@ -185,28 +211,5 @@ class KeyboardToolbarView: NibLessView {
         }
       }
       .store(in: &subscriptions)
-  }
-
-  @objc func dismissKeyboardTouchDownAction() {
-    dismissKeyboardButton.backgroundColor = style.toolbarButtonPressedBackgroundColor
-  }
-
-  @objc func dismissKeyboardTouchUpAction() {
-    dismissKeyboardButton.backgroundColor = style.toolbarButtonBackgroundColor
-    actionHandler.handle(.release, on: .dismissKeyboard)
-  }
-
-  @objc func openHamsterAppTouchDownAction() {
-    iconButton.backgroundColor = style.toolbarButtonPressedBackgroundColor
-  }
-
-  @objc func openHamsterAppTouchUpAction() {
-    iconButton.backgroundColor = style.toolbarButtonPressedBackgroundColor
-    actionHandler.handle(.release, on: .url(URL(string: "\(HamsterConstants.appURL)/main"), id: "openHamster"))
-  }
-
-  @objc func touchCancel() {
-    dismissKeyboardButton.backgroundColor = style.toolbarButtonBackgroundColor
-    iconButton.backgroundColor = style.toolbarButtonBackgroundColor
   }
 }

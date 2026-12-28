@@ -1,0 +1,192 @@
+//
+//  AssistantClient.swift
+//
+//  翻译与语音识别请求（硅基流动，或任何兼容 OpenAI 格式的服务）。
+//
+
+import Foundation
+
+public enum TranslateTarget: String, CaseIterable {
+  case auto, chinese, english, japanese
+
+  public var title: String {
+    switch self {
+    case .auto: return "自动"
+    case .chinese: return "中文"
+    case .english: return "英文"
+    case .japanese: return "日文"
+    }
+  }
+
+  /// 自动：中文译成英文，其他译成中文
+  public func resolved(for text: String) -> TranslateTarget {
+    guard self == .auto else { return self }
+    return text.isMostlyChinese ? .english : .chinese
+  }
+}
+
+public extension String {
+  /// 有汉字且没有假名，算中文
+  var isMostlyChinese: Bool {
+    var han = 0
+    for scalar in unicodeScalars {
+      switch scalar.value {
+      case 0x3040 ... 0x30FF: return false
+      case 0x3400 ... 0x9FFF: han += 1
+      default: break
+      }
+    }
+    return han > 0
+  }
+
+  /// 简体转繁体
+  var traditionalChinese: String {
+    applyingTransform(StringTransform("Hans-Hant"), reverse: false) ?? self
+  }
+}
+
+public enum AssistantError: LocalizedError {
+  case noKey
+  case badURL
+  case server(Int, String)
+  case empty
+
+  public var errorDescription: String? {
+    switch self {
+    case .noKey: return "还没填 API Key"
+    case .badURL: return "服务地址不对"
+    case .server(401, _), .server(403, _): return "API Key 无效或没有权限"
+    case .server(402, _): return "账户余额不足"
+    case .server(429, _): return "请求太频繁，稍后再试"
+    case .server(let code, let message): return "服务出错 \(code) \(message)"
+    case .empty: return "服务没有返回内容"
+    }
+  }
+}
+
+public struct AssistantClient {
+  public var baseURL: String
+  public var apiKey: String
+  public var translateModel: String
+  public var speechModel: String
+  var session: URLSession = .shared
+
+  public init(
+    baseURL: String = AssistantSettings.baseURL,
+    apiKey: String = AssistantSettings.apiKey,
+    translateModel: String = AssistantSettings.translateModel,
+    speechModel: String = AssistantSettings.speechModel
+  ) {
+    self.baseURL = baseURL
+    self.apiKey = apiKey
+    self.translateModel = translateModel
+    self.speechModel = speechModel
+  }
+
+  // MARK: - 翻译
+
+  public static func translatePrompt(_ text: String, to target: TranslateTarget) -> String {
+    let target = target.resolved(for: text)
+    if target == .chinese || text.isMostlyChinese {
+      return "把下面的文本翻译成\(target.title)，不要额外解释。\n\n\(text)"
+    }
+    let name = target == .japanese ? "Japanese" : "English"
+    return "Translate the following segment into \(name), without additional explanation.\n\n\(text)"
+  }
+
+  public func translateRequest(_ text: String, to target: TranslateTarget) throws -> URLRequest {
+    var request = try makeRequest("chat/completions")
+    request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+    request.httpBody = try JSONSerialization.data(withJSONObject: [
+      "model": translateModel,
+      "messages": [["role": "user", "content": Self.translatePrompt(text, to: target)]],
+      "temperature": 0.3,
+      "stream": false,
+    ])
+    return request
+  }
+
+  public func translate(_ text: String, to target: TranslateTarget) async throws -> String {
+    struct Reply: Decodable {
+      struct Choice: Decodable {
+        struct Message: Decodable { var content: String? }
+        var message: Message
+      }
+      var choices: [Choice]
+    }
+    let data = try await send(translateRequest(text, to: target))
+    let content = try JSONDecoder().decode(Reply.self, from: data).choices.first?.message.content ?? ""
+    return try Self.nonEmpty(content)
+  }
+
+  // MARK: - 语音识别
+
+  public func speechRequest(wav: Data, boundary: String = UUID().uuidString) throws -> URLRequest {
+    var request = try makeRequest("audio/transcriptions")
+    request.setValue("multipart/form-data; boundary=\(boundary)", forHTTPHeaderField: "Content-Type")
+    var body = Data()
+    func add(_ text: String) { body.append(Data(text.utf8)) }
+    add("--\(boundary)\r\nContent-Disposition: form-data; name=\"model\"\r\n\r\n\(speechModel)\r\n")
+    add("--\(boundary)\r\nContent-Disposition: form-data; name=\"file\"; filename=\"speech.wav\"\r\nContent-Type: audio/wav\r\n\r\n")
+    body.append(wav)
+    add("\r\n--\(boundary)--\r\n")
+    request.httpBody = body
+    return request
+  }
+
+  public func transcribe(wav: Data) async throws -> String {
+    struct Reply: Decodable { var text: String? }
+    let data = try await send(speechRequest(wav: wav))
+    let text = try JSONDecoder().decode(Reply.self, from: data).text ?? ""
+    return try Self.nonEmpty(Self.cleanSpeech(text))
+  }
+
+  /// SenseVoice 会在文字里夹带表示情绪和声音的小图，去掉
+  public static func cleanSpeech(_ text: String) -> String {
+    let marks: Set<Character> = ["🎼", "😊", "😔", "😡", "😰", "🤢", "😮", "👏", "😀", "😭", "🤧", "😷", "❓"]
+    return String(text.filter { !marks.contains($0) })
+  }
+
+  /// 16 kHz 单声道 16 位 PCM 加上 WAV 文件头
+  public static func wav(pcm: Data, sampleRate: Int = 16000) -> Data {
+    var data = Data()
+    func add(_ text: String) { data.append(Data(text.utf8)) }
+    func add32(_ value: Int) { withUnsafeBytes(of: UInt32(value).littleEndian) { data.append(contentsOf: $0) } }
+    func add16(_ value: Int) { withUnsafeBytes(of: UInt16(value).littleEndian) { data.append(contentsOf: $0) } }
+    add("RIFF"); add32(36 + pcm.count); add("WAVEfmt "); add32(16)
+    add16(1); add16(1); add32(sampleRate); add32(sampleRate * 2); add16(2); add16(16)
+    add("data"); add32(pcm.count)
+    data.append(pcm)
+    return data
+  }
+
+  // MARK: - 公用
+
+  private func makeRequest(_ path: String) throws -> URLRequest {
+    guard !apiKey.isEmpty else { throw AssistantError.noKey }
+    let base = baseURL.hasSuffix("/") ? String(baseURL.dropLast()) : baseURL
+    // 带着 Key 的请求只走加密连接
+    guard let url = URL(string: "\(base)/\(path)"), url.scheme == "https", url.host != nil else { throw AssistantError.badURL }
+    var request = URLRequest(url: url, timeoutInterval: 30)
+    request.httpMethod = "POST"
+    request.setValue("Bearer \(apiKey)", forHTTPHeaderField: "Authorization")
+    return request
+  }
+
+  private func send(_ request: URLRequest) async throws -> Data {
+    let (data, response) = try await session.data(for: request)
+    let code = (response as? HTTPURLResponse)?.statusCode ?? 0
+    guard (200 ..< 300).contains(code) else {
+      let reply = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
+      let message = reply?["message"] as? String ?? (reply?["error"] as? [String: Any])?["message"] as? String ?? ""
+      throw AssistantError.server(code, String(message.prefix(80)))
+    }
+    return data
+  }
+
+  private static func nonEmpty(_ text: String) throws -> String {
+    let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !text.isEmpty else { throw AssistantError.empty }
+    return text
+  }
+}

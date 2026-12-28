@@ -129,6 +129,16 @@ public class SettingsViewModel: ObservableObject {
           }
         ),
       ]),
+      SettingSectionModel(title: "翻译与语音", items: [
+        .init(
+          icon: UIImage(systemName: "mic")!,
+          text: "翻译与语音",
+          accessoryType: .disclosureIndicator,
+          navigationAction: { [unowned self] in
+            self.mainViewModel.subViewSubject.send(.assistant)
+          }
+        ),
+      ]),
       SettingSectionModel(title: "键盘相关", items: [
         .init(
           icon: UIImage(systemName: "keyboard")!,

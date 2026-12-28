@@ -39,6 +39,8 @@ public extension KeyboardButton {
     repeatDate = nil
     repeatTimer.stop()
 
+    endHoldingVoice(cancelled: touch.phase == .cancelled)
+
     defer {
       endAction()
 
@@ -68,6 +70,7 @@ public extension KeyboardButton {
 
   func tryHandleCancel() {
     isPressed = false
+    endHoldingVoice(cancelled: true)
     updateButtonStyle(isPressed: false)
     touchBeginTimestamp = nil
     dragStartLocation = nil
@@ -108,6 +111,15 @@ public extension KeyboardButton {
     guard let startLocation = dragStartLocation else { return }
     let currentPoint = touch.location(in: self)
     lastDragLocation = currentPoint
+
+    if holdingVoice {
+      keyboardContext.voiceInput.willCancel = currentPoint.y < -40
+      return
+    }
+    if startSpaceCursorDrag(from: startLocation, to: currentPoint) {
+      dragAction(start: startLocation, current: currentPoint)
+      return
+    }
 
     /// 划动手势应在长按手势之前触发
     if let touchBeginTimestamp = touchBeginTimestamp, touch.timestamp - touchBeginTimestamp < longPressDelay {
@@ -197,6 +209,12 @@ public extension KeyboardButton {
     // 空格长按不需要应用 release
     shouldApplyReleaseAction = shouldApplyReleaseAction && item.action != .space
     Logger.statistics.debug("longPressAction()")
+    if holdSpaceToTalk {
+      (actionHandler as? StandardKeyboardActionHandler)?.triggerFeedback(for: .longPress, on: item.action)
+      keyboardContext.voiceInput.start(holding: true)
+      keyboardContext.toolPanel = .voice
+      return
+    }
     actionHandler.handle(.longPress, on: item.action)
   }
 
@@ -239,6 +257,45 @@ public extension KeyboardButton {
         actionHandler.handle(.swipeRight(swipe), on: swipe.action)
       }
     }
+  }
+
+  // MARK: - 按住空格说话
+
+  /// 填好 Key 且没有正在输入的拼音时，按住空格是说话；否则仍是移动光标
+  private var holdSpaceToTalk: Bool {
+    item.action == .space
+      && keyboardContext.hasFullAccess
+      && keyboardContext.enableToolbar
+      && AssistantSettings.holdSpaceToTalk
+      && rimeContext.userInputKey.isEmpty
+      && !AssistantSettings.apiKey.isEmpty
+  }
+
+  private var holdingVoice: Bool {
+    item.action == .space && keyboardContext.voiceInput.isHolding
+  }
+
+  private func endHoldingVoice(cancelled: Bool) {
+    guard holdingVoice else { return }
+    let voice = keyboardContext.voiceInput
+    if cancelled || voice.willCancel {
+      voice.cancel()
+    } else {
+      voice.finish()
+    }
+    if voice.state == .idle { keyboardContext.toolPanel = nil }
+  }
+
+  /// 按住空格留给了说话，移动光标改成：按下后直接左右滑
+  private func startSpaceCursorDrag(from start: CGPoint, to current: CGPoint) -> Bool {
+    guard item.action == .space, let handler = actionHandler as? StandardKeyboardActionHandler else { return false }
+    if handler.isSpaceDragGestureActive { return true }
+    let distance = CGPoint(x: abs(current.x - start.x), y: abs(current.y - start.y))
+    guard distance.x > 12, distance.x > distance.y * 2, holdSpaceToTalk else { return false }
+    longPressDate = nil
+    shouldApplyReleaseAction = false
+    handler.isSpaceDragGestureActive = true
+    return true
   }
 
   /// 划动方向

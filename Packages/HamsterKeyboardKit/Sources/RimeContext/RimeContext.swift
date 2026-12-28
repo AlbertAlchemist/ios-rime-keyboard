@@ -63,6 +63,12 @@ public class RimeContext {
   /// 待上屏文字
   public private(set) lazy var commitText: String = ""
 
+  /// 联想状态：没有正在输入的编码，但有候选词
+  @MainActor
+  public var isPredicting: Bool {
+    userInputKey.isEmpty && !suggestions.isEmpty
+  }
+
   /// T9拼音，将用户T9拼音输入还原为正常的拼音
   @MainActor
   public var t9UserInputKey: String {
@@ -521,6 +527,14 @@ public extension RimeContext {
     // 保存运行时状态
     let handled = Rime.shared.API().customize(simplifiedModeKey, stringValue: String(!simplifiedModeValue))
     Logger.statistics.info("switchTraditionalSimplifiedChinese save file state. key: \(simplifiedModeKey), value: \(!simplifiedModeValue), handled: \(handled)")
+  }
+
+  /// 当前是否输出繁体。开关名含 simp 或 t2s 的方案，打开表示简体
+  func isTraditionalMode(_ key: String) -> Bool {
+    guard !key.isEmpty else { return false }
+    let isOn = Rime.shared.simplifiedChineseMode(key: key)
+    let lowercased = key.lowercased()
+    return lowercased.contains("simp") || lowercased.contains("t2s") ? !isOn : isOn
   }
 
   /// 中英切换

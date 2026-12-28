@@ -159,6 +159,8 @@ extension MainViewController {
       presentAppleCloudViewController()
     case .about:
       presentAboutViewController()
+    case .assistant:
+      presentViewController(AssistantSettingsViewController())
     case .main:
       presentMainViewController()
     default:

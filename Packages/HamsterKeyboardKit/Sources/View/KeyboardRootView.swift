@@ -137,9 +137,7 @@ class KeyboardRootView: NibLessView {
   /// emoji键盘
   /// 注意：计算属性
   private var emojisKeyboardView: UIView {
-    // TODO:
-    let view = UIView()
-    view.backgroundColor = .red
+    let view = EmojisKeyboard(actionHandler: actionHandler, keyboardContext: keyboardContext)
     view.translatesAutoresizingMaskIntoConstraints = false
     return view
   }
@@ -158,6 +156,9 @@ class KeyboardRootView: NibLessView {
     }
     return standerSystemKeyboard
   }()
+
+  /// 工具栏打开的面板，盖在按键区上
+  private var toolPanelView: UIView?
 
   // MARK: - Initializations
 
@@ -294,7 +295,46 @@ class KeyboardRootView: NibLessView {
     ]
   }
 
+  /// 打开或关闭面板
+  private func showToolPanel(_ panel: ToolPanel?) {
+    toolPanelView?.removeFromSuperview()
+    toolPanelView = nil
+    // 按键只是隐藏，不移除：按住空格说话时，手指还在按键上
+    primaryKeyboardView.alpha = panel == nil ? 1 : 0
+    guard let panel = panel else { return }
+
+    let openApp: () -> Void = { [weak self] in
+      self?.actionHandler.handle(.release, on: .url(URL(string: "\(HamsterConstants.appURL)/assistant"), id: "assistant"))
+    }
+    let view: UIView
+    switch panel {
+    case .edit: view = EditPanelView(context: keyboardContext)
+    case .clipboard: view = ClipboardPanelView(context: keyboardContext)
+    case .translate: view = TranslatePanelView(context: keyboardContext, openApp: openApp)
+    case .voice: view = VoicePanelView(context: keyboardContext, voice: keyboardContext.voiceInput, openApp: openApp)
+    }
+    view.overrideUserInterfaceStyle = keyboardContext.colorScheme
+    view.translatesAutoresizingMaskIntoConstraints = false
+    addSubview(view)
+    NSLayoutConstraint.activate([
+      view.topAnchor.constraint(equalTo: toolbarView.bottomAnchor),
+      view.leadingAnchor.constraint(equalTo: leadingAnchor),
+      view.trailingAnchor.constraint(equalTo: trailingAnchor),
+      view.bottomAnchor.constraint(equalTo: bottomAnchor)
+    ])
+    toolPanelView = view
+  }
+
   func combine() {
+    if keyboardContext.enableToolbar {
+      keyboardContext.$toolPanel
+        .removeDuplicates()
+        .dropFirst()
+        .receive(on: DispatchQueue.main)
+        .sink { [weak self] in self?.showToolPanel($0) }
+        .store(in: &subscriptions)
+    }
+
     // 在开启工具栏的状态下，根据候选状态调节候选栏区域大小
     if keyboardContext.enableToolbar {
       keyboardContext.$candidatesViewState
@@ -351,6 +391,7 @@ class KeyboardRootView: NibLessView {
         guard let self = self else { return }
         guard $0 != currentKeyboardType else { return }
         currentKeyboardType = $0
+        keyboardContext.toolPanel = nil
 
         Logger.statistics.debug("KeyboardRootView keyboardType combine: \($0.yamlString)")
 

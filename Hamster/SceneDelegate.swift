@@ -15,6 +15,16 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate, UISceneDelegate {
   func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options connectionOptions: UIScene.ConnectionOptions) {
     guard let windowScene = (scene as? UIWindowScene) else { return }
 
+    #if DEBUG
+    if let name = UserDefaults.standard.string(forKey: "preview") {
+      let window = UIWindow(windowScene: windowScene)
+      window.rootViewController = KeyboardPreviewViewController(name: name)
+      self.window = window
+      window.makeKeyAndVisible()
+      return
+    }
+    #endif
+
     if window == nil {
       let window = UIWindow(windowScene: windowScene)
       window.rootViewController = HamsterAppDependencyContainer.shared.makeRootController()

@@ -247,6 +247,14 @@ public class KeyboardContext: ObservableObject {
   @Published
   public var candidatesViewState: CandidateBarView.State = .collapse
 
+  /// 工具栏打开的面板
+  @Published
+  public var toolPanel: ToolPanel?
+
+  /// 语音输入
+  @MainActor
+  public lazy var voiceInput = VoiceInput()
+
   /**
    Hamster 应用配置
    */
