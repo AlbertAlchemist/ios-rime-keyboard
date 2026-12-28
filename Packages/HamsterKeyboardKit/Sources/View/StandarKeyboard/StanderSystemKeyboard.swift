@@ -109,6 +109,33 @@ public class StanderSystemKeyboard: KeyboardTouchView {
     super.init(frame: .zero)
 
     setupKeyboardView()
+    reassign = { [weak self] in self?.chooseKey($0, nearest: $1, held: $2) ?? $1 }
+  }
+
+  /// 打拼音时，按在两键交界处的归到更可能的那个字母
+  private func chooseKey(_ point: CGPoint, nearest: KeyboardButton, held: [KeyboardButton]) -> KeyboardButton {
+    let adjusts = AssistantSettings.adjustsKeyArea, corrects = AssistantSettings.suggestsNeighborKeys
+    guard adjusts || corrects, rimeContext.acceptsPinyin,
+          keyboardContext.keyboardType.isChinesePrimaryKeyboard || keyboardContext.keyboardType.isCustom,
+          let letter = nearest.pinyinLetter
+    else { return nearest }
+    var buttons: [Character: KeyboardButton] = [:]
+    var keys: [KeyCorrection.Key] = []
+    for button in keyboardRows.joined() {
+      guard let letter = button.pinyinLetter, !button.frame.isEmpty else { continue }
+      buttons[letter] = button
+      keys.append(.init(letter: letter, frame: button.frame))
+    }
+    // 两个拇指交替打字时，上一个键还没松开，也算打过了
+    let typed = rimeContext.getInputKeys() + held.compactMap(\.pinyinLetter).prefix(1)
+    let touch = KeyCorrection.resolve(
+      point,
+      nearest: .init(letter: letter, frame: nearest.frame),
+      keys: keys,
+      typed: adjusts ? typed : nil
+    )
+    if corrects { rimeContext.typos.note(touch) }
+    return buttons[touch.letter] ?? nearest
   }
 
   deinit {
@@ -308,3 +335,36 @@ public class StanderSystemKeyboard: KeyboardTouchView {
     }
   }
 }
+
+private extension KeyboardButton {
+  /// 小写字母键上的字母
+  var pinyinLetter: Character? {
+    guard case .character(let text) = item.action, text.count == 1, let letter = text.first, ("a" ... "z").contains(letter) else { return nil }
+    return letter
+  }
+}
+
+#if DEBUG
+extension StanderSystemKeyboard {
+  /// 截图和测试用：按在某个键上，往右偏几分之几个键宽，返回判定的字母
+  func simulatePress(_ letter: Character, lean: CGFloat) -> Character? {
+    guard let button = keyboardRows.joined().first(where: { $0.pinyinLetter == letter }) else { return nil }
+    let point = CGPoint(x: button.frame.midX + button.frame.width * lean, y: button.frame.midY)
+    guard let nearest = findNearestView(point) as? KeyboardButton else { return nil }
+    return chooseKey(point, nearest: nearest, held: []).pinyinLetter
+  }
+}
+
+public extension KeyboardInputViewController {
+  /// 截图用：按给定的偏移依次按键
+  func simulatePresses(_ presses: [(Character, CGFloat)]) {
+    func find(_ view: UIView) -> StanderSystemKeyboard? {
+      view as? StanderSystemKeyboard ?? view.subviews.lazy.compactMap(find).first
+    }
+    guard let keyboard = find(view) else { return }
+    for (letter, lean) in presses {
+      if let chosen = keyboard.simulatePress(letter, lean: lean) { insertText(String(chosen)) }
+    }
+  }
+}
+#endif

@@ -30,6 +30,7 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate, UISceneDelegate {
       window.rootViewController = HamsterAppDependencyContainer.shared.makeRootController()
       self.window = window
       window.makeKeyAndVisible()
+      MCPService.shared.refresh()
     }
 
     /// 外部导入 zip 文件

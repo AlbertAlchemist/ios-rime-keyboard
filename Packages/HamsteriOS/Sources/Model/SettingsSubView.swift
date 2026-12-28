@@ -45,6 +45,12 @@ public enum SettingsSubView: String {
   /// 工具栏按钮页面
   case toolbarItems
 
+  /// 按键纠错页面
+  case keyCorrection
+
+  /// MCP 页面
+  case mcp
+
   /// 联网调试页面
   case liveStyle
 

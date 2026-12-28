@@ -91,6 +91,8 @@ public final class LiveTranslator: ObservableObject {
   public let buffer = TranslationBuffer()
   public var host: () -> UITextDocumentProxy? = { nil }
   public var translate: (String, TranslateTarget) async throws -> String = { try await AssistantClient().translate($0, to: $1) }
+  /// 键盘没开「允许完全访问」时，系统不让联网，也读不到 Key
+  public var hasAccess: () -> Bool = { true }
   /// 停下来多久才翻译
   public var delay: TimeInterval = 0.45
 
@@ -225,6 +227,7 @@ public final class LiveTranslator: ObservableObject {
       self.isBusy = true
       self.message = nil
       do {
+        guard self.hasAccess() else { throw AssistantError.noAccess }
         let result = try await self.translate(source, target)
         guard !Task.isCancelled else { return }
         self.isBusy = false

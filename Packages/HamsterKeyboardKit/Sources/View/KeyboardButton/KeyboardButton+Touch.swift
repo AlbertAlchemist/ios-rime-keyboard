@@ -34,6 +34,9 @@ public extension KeyboardButton {
     isPressed = false
     updateButtonStyle(isPressed: false)
     touchBeginTimestamp = nil
+    // 改判过来的触点一开始就在键外，没怎么移动就算在键上松手
+    let start = isTouchReassigned ? dragStartLocation : nil
+    isTouchReassigned = false
     dragStartLocation = nil
     longPressDate = nil
     repeatDate = nil
@@ -59,7 +62,8 @@ public extension KeyboardButton {
       } else {
         // 判断手势区域是否超出当前 bounds
         let currentPoint = touch.location(in: self)
-        if bounds.contains(currentPoint) {
+        let stayed = start.map { hypot($0.x - currentPoint.x, $0.y - currentPoint.y) < 20 } ?? false
+        if bounds.contains(currentPoint) || stayed {
           handleReleaseInside()
         } else {
           handleReleaseOutside(currentPoint)

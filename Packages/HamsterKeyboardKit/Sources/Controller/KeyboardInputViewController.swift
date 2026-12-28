@@ -84,6 +84,8 @@ open class KeyboardInputViewController: UIInputViewController, KeyboardControlle
   private func setupTranslator() {
     let translator = keyboardContext.translator
     translator.host = { [weak self] in self?.mainTextDocumentProxy }
+    translator.hasAccess = { [weak self] in self?.hasFullAccess ?? true }
+    keyboardContext.voiceInput.hasAccess = { [weak self] in self?.hasFullAccess ?? true }
     translator.$isActive
       .removeDuplicates()
       .dropFirst()
@@ -133,10 +135,27 @@ open class KeyboardInputViewController: UIInputViewController, KeyboardControlle
   private func setupVoiceInput() {
     let voice = keyboardContext.voiceInput
     if hasFullAccess { voice.attach(to: view) }
+    let script = { [weak self] (text: String) -> String in
+      guard let self = self, self.rimeContext.isTraditionalMode(self.simplifiedModeKey) else { return text }
+      return text.traditionalChinese
+    }
+    var showsPartial = false
+    voice.onPartial = { [weak self] text in
+      let text = script(text)
+      showsPartial = !text.isEmpty
+      self?.textDocumentProxy.setMarkedText(text, selectedRange: NSRange(location: text.utf16.count, length: 0))
+    }
     voice.onText = { [weak self] text in
       guard let self = self else { return }
-      let isTraditional = self.rimeContext.isTraditionalMode(self.simplifiedModeKey)
-      self.textDocumentProxy.insertText(isTraditional ? text.traditionalChinese : text)
+      let text = script(text)
+      if showsPartial, !self.keyboardContext.translator.isActive {
+        // 输入框里已经有还没定下来的文字，换成最终的再定下来
+        self.mainTextDocumentProxy.setMarkedText(text, selectedRange: NSRange(location: text.utf16.count, length: 0))
+        self.mainTextDocumentProxy.unmarkText()
+      } else {
+        self.textDocumentProxy.insertText(text)
+      }
+      showsPartial = false
       self.keyboardContext.toolPanel = nil
     }
   }

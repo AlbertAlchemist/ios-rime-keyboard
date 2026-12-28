@@ -74,6 +74,9 @@ public class KeyboardButton: UIControl {
   /// 拖动开始位置
   var dragStartLocation: CGPoint? = nil
 
+  /// 落点在旁边的键上，按拼音判断后算作这个键
+  var isTouchReassigned = false
+
   /// 最后一次拖拽的位置
   var lastDragLocation: CGPoint? = nil
 

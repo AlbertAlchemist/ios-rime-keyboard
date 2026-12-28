@@ -101,6 +101,10 @@ public class RimeContext {
   @MainActor @Published
   public var rimeContext: IRimeContext? = nil
 
+  /// 这串拼音的每个字母是怎么按出来的，见 KeyCorrection
+  @MainActor
+  var typos = TypoTracker()
+
   /// rime option
   @MainActor @Published
   public var optionState: String? = nil
@@ -141,6 +145,7 @@ public extension RimeContext {
     self.pageIndex = 0
     self.userInputKey = ""
     self.selectCandidatePinyin = nil
+    self.typos.align(with: "")
     self.suggestions.removeAll(keepingCapacity: false)
     Rime.shared.cleanComposition()
   }
@@ -680,7 +685,52 @@ public extension RimeContext {
     // 注意赋值顺序
     self.userInputKey = userInputText
     self.commitText = commitText
-    self.suggestions = candidates
+    self.suggestions = insertCorrections(into: candidates)
+  }
+
+  // MARK: 邻键候选
+
+  /// 正在用全拼打中文
+  @MainActor
+  var acceptsPinyin: Bool {
+    !asciiMode && KeyCorrection.supports(schema: currentSchema?.schemaId ?? "")
+  }
+
+  /// 打出来的不成拼音、又有按偏的键时，把换键后的候选排在首选后面
+  @MainActor
+  private func insertCorrections(into candidates: [CandidateSuggestion]) -> [CandidateSuggestion] {
+    guard AssistantSettings.suggestsNeighborKeys, !useContextPaging, acceptsPinyin, !candidates.isEmpty else { return candidates }
+    let input = Rime.shared.getInputKeys()
+    typos.align(with: input)
+    // 已经选定了前半句，或光标不在末尾时不打扰
+    guard userInputKey.unicodeScalars.allSatisfy(\.isASCII), Rime.shared.getCaretPosition() == input.utf8.count,
+          let corrected = typos.corrected()
+    else { return candidates }
+
+    // 借用同一个输入法会话查一次，再换回原来的
+    guard Rime.shared.replaceInputKeys(corrected, startPos: 0, count: input.utf8.count) else { return candidates }
+    let found = Rime.shared.candidateListWithIndex(index: 0, andCount: 2)
+    _ = Rime.shared.replaceInputKeys(input, startPos: 0, count: corrected.utf8.count)
+
+    let shown = Set(candidates.prefix(3).map(\.text))
+    let extra = found.enumerated().filter { !shown.contains($0.element.text) }.map { index, candidate in
+      CandidateSuggestion(index: index, label: "", text: candidate.text, subtitle: corrected, additionalInfo: [Self.correctedInputKey: corrected])
+    }
+    return Array(candidates.prefix(1)) + extra + Array(candidates.dropFirst())
+  }
+
+  private static var correctedInputKey: String { "correctedInput" }
+
+  /// 选候选栏里显示的第几个。换键后的候选要先把拼音改对，再选
+  @MainActor
+  func selectSuggestion(at position: Int) {
+    guard !useContextPaging, position < suggestions.count else { return selectCandidate(index: position) }
+    let suggestion = suggestions[position]
+    if let corrected = suggestion.additionalInfo[Self.correctedInputKey] as? String {
+      let input = Rime.shared.getInputKeys()
+      guard Rime.shared.replaceInputKeys(corrected, startPos: 0, count: input.utf8.count) else { return }
+    }
+    selectCandidate(index: suggestion.index)
   }
 
   /// 分页：下一页

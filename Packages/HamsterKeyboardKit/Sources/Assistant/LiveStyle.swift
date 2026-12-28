@@ -86,6 +86,12 @@ public enum LiveStyle {
     return (try? base?.merge(with: patch, uniquingKeysWith: { _, new in new })) ?? base
   }
 
+  /// 检查并保存，读不懂就报错
+  public static func save(_ text: String) throws {
+    do { _ = try parse(text) } catch { throw LiveStyleError.format }
+    saved = text
+  }
+
   /// 下载并检查，读得懂才保存。返回内容有没有变
   public static func refresh() async throws -> Bool {
     guard let url = url(for: address) else { throw LiveStyleError.address }

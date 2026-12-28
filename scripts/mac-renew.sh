@@ -21,7 +21,7 @@ say() { print -r -- "$(date '+%m-%d %H:%M') $*" | tee -a "$LOG"; }
 fail() {
   say "失败：$*"
   # 还剩一两天才提醒，免得手机偶尔不在家也打扰
-  (( age >= 5 )) && osascript -e 'display notification "自用键盘快到期了，自动续签没成功，请看 renew.log" with title "自用键盘"'
+  (( age >= 5 )) && osascript -e 'display notification "阳快到期了，自动续签没成功，请看 renew.log" with title "阳"'
   exit 1
 }
 

@@ -194,7 +194,7 @@ extension CandidateWordsCollectionView: UICollectionViewDelegate {
     guard let _ = collectionView.cellForItem(at: indexPath) else { return }
     // 用于触发反馈
     actionHandler.handle(.press, on: .character(""))
-    self.rimeContext.selectCandidate(index: indexPath.item)
+    self.rimeContext.selectSuggestion(at: indexPath.item)
   }
 
   public func collectionView(_ collectionView: UICollectionView, didHighlightItemAt indexPath: IndexPath) {

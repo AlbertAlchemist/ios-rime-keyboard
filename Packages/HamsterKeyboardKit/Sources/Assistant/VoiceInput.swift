@@ -28,6 +28,9 @@ public final class VoiceInput: ObservableObject {
 
   /// 识别结果
   var onText: ((String) -> Void)?
+  /// 还在说的时候，到目前为止识别出的文字；空串表示撤掉
+  var onPartial: ((String) -> Void)?
+  var transcribe: (Data) async throws -> String = { try await AssistantClient().transcribe(wav: AssistantClient.wav(pcm: AssistantClient.trimmed(pcm: $0))) }
 
   static let maxSeconds = 60
   private static let bytesPerSecond = 32000
@@ -36,6 +39,15 @@ public final class VoiceInput: ObservableObject {
   private var audio = Data()
   private var finishWhenOpened = false
   private var request: Task<Void, Never>?
+
+  /// 边说边识别：每次把到目前为止的整段送去识别，后面的结果会改正前面的
+  private var draft: (task: Task<String, Error>, bytes: Int)?
+  private var drafted: (text: String, bytes: Int)?
+  private var draftedBytes = 0
+  /// 最后一次有人声的位置
+  private var voicedBytes = 0
+  private var loudest: CGFloat = 0
+  private var released = Date()
 
   /// 提前把网页备好，按下空格时能更快开始录音
   func attach(to view: UIView) {
@@ -47,8 +59,15 @@ public final class VoiceInput: ObservableObject {
     self.microphone = microphone
   }
 
+  /// 键盘没开「允许完全访问」时，系统不让录音和联网，也读不到 Key
+  public var hasAccess: () -> Bool = { true }
+
   public func start(holding: Bool) {
     guard state != .opening, state != .listening, state != .recognizing else { return }
+    guard hasAccess() else {
+      state = .failed(AssistantError.noAccess.localizedDescription, needsApp: false)
+      return
+    }
     guard !AssistantSettings.apiKey.isEmpty else {
       state = .failed(AssistantError.noKey.localizedDescription, needsApp: true)
       return
@@ -57,9 +76,9 @@ public final class VoiceInput: ObservableObject {
     isHolding = holding
     willCancel = false
     finishWhenOpened = false
-    audio = Data()
-    level = 0
+    resetAudio()
     state = .opening
+    AssistantClient().warmUp()
     microphone.start()
   }
 
@@ -85,8 +104,8 @@ public final class VoiceInput: ObservableObject {
     request?.cancel()
     request = nil
     microphone?.stop()
-    audio = Data()
-    level = 0
+    if drafted != nil { onPartial?("") }
+    resetAudio()
     state = .idle
   }
 
@@ -97,7 +116,18 @@ public final class VoiceInput: ObservableObject {
     microphone = nil
   }
 
-  private func opened() {
+  private func resetAudio() {
+    draft?.task.cancel()
+    draft = nil
+    drafted = nil
+    draftedBytes = 0
+    voicedBytes = 0
+    loudest = 0
+    audio = Data()
+    level = 0
+  }
+
+  func opened() {
     guard state == .opening else {
       microphone?.stop()
       return
@@ -105,10 +135,13 @@ public final class VoiceInput: ObservableObject {
     state = .listening
   }
 
-  private func append(_ data: Data) {
+  func append(_ data: Data) {
     guard state == .listening else { return }
     audio.append(data)
     level = Self.level(of: data)
+    loudest = max(loudest, level)
+    if level > max(0.2, loudest * 0.5) { voicedBytes = audio.count }
+    sendDraft()
     if audio.count >= Self.bytesPerSecond * Self.maxSeconds { finish() }
   }
 
@@ -120,19 +153,48 @@ public final class VoiceInput: ObservableObject {
     state = .failed(message, needsApp: true)
   }
 
+  /// 有新说的话就送一次。说得越长隔得越久；停顿时马上送，松手时往往已经有结果了
+  private func sendDraft() {
+    guard AssistantSettings.streamsSpeech, draft == nil, voicedBytes > draftedBytes else { return }
+    let seconds = Double(audio.count) / Double(Self.bytesPerSecond)
+    let fresh = Double(audio.count - draftedBytes) / Double(Self.bytesPerSecond)
+    let quiet = Double(audio.count - voicedBytes) / Double(Self.bytesPerSecond)
+    guard fresh >= max(0.8, seconds / 12) || (quiet >= 0.25 && fresh >= 0.5) else { return }
+    let bytes = audio.count, audio = audio, transcribe = transcribe
+    draftedBytes = bytes
+    let task = Task { try await transcribe(audio) }
+    draft = (task, bytes)
+    Task { [weak self] in
+      let text = try? await task.value
+      guard let self = self, self.draft?.task == task else { return }
+      self.draft = nil
+      guard self.state == .listening, let text = text else { return }
+      self.drafted = (text, bytes)
+      self.onPartial?(text)
+    }
+  }
+
   private func recognize() {
-    let wav = AssistantClient.wav(pcm: audio)
-    audio = Data()
+    released = Date()
+    let audio = audio, voiced = voicedBytes, transcribe = transcribe
     level = 0
+    // 停顿后没再说话：刚才那次就是完整的
+    if let drafted = drafted, drafted.bytes >= voiced { return deliver(drafted.text) }
+    let pending = draft.flatMap { $0.bytes >= voiced ? $0.task : nil }
+    if pending == nil { draft?.task.cancel() }
+    draft = nil
     state = .recognizing
     request = Task { [weak self] in
       do {
-        let text = try await AssistantClient().transcribe(wav: wav)
+        var text = try? await pending?.value
+        if text == nil { text = try await transcribe(audio) }
         guard !Task.isCancelled, let self = self else { return }
-        self.state = .idle
-        self.onText?(text)
+        self.deliver(text ?? "")
       } catch {
         guard !Task.isCancelled, let self = self else { return }
+        // 网络断了也别丢掉已经认出来的
+        if let drafted = self.drafted { return self.deliver(drafted.text) }
+        self.resetAudio()
         if case AssistantError.empty = error {
           self.state = .failed("没听到说话", needsApp: false)
         } else {
@@ -140,6 +202,20 @@ public final class VoiceInput: ObservableObject {
         }
       }
     }
+  }
+
+  private func deliver(_ text: String) {
+    AssistantSettings.speechTiming = String(format: "说了 %.1f 秒，松手后等了 %.1f 秒", Double(audio.count) / Double(Self.bytesPerSecond), Date().timeIntervalSince(released))
+    drafted = nil
+    resetAudio()
+    state = .idle
+    onText?(text)
+  }
+
+  /// 测试用：跳过真的麦克风
+  func beginForTesting() {
+    resetAudio()
+    state = .listening
   }
 
   static func level(of pcm: Data) -> CGFloat {

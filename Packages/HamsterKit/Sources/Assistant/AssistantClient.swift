@@ -47,6 +47,7 @@ public extension String {
 
 public enum AssistantError: LocalizedError {
   case noKey
+  case noAccess
   case badURL
   case server(Int, String)
   case empty
@@ -54,6 +55,7 @@ public enum AssistantError: LocalizedError {
   public var errorDescription: String? {
     switch self {
     case .noKey: return "还没填 API Key"
+    case .noAccess: return "请先在系统设置里打开「允许完全访问」"
     case .badURL: return "服务地址不对"
     case .server(401, _), .server(403, _): return "API Key 无效或没有权限"
     case .server(402, _): return "账户余额不足"
@@ -138,6 +140,39 @@ public struct AssistantClient {
     add("\r\n--\(boundary)--\r\n")
     request.httpBody = body
     return request
+  }
+
+  /// 去掉头尾没声音的部分，少传一点。前后各留 0.2 秒
+  public static func trimmed(pcm: Data) -> Data {
+    let frame = 640
+    let peaks = stride(from: 0, to: pcm.count - pcm.count % frame, by: frame).map { start -> Double in
+      let samples = pcm.subdata(in: pcm.startIndex + start ..< pcm.startIndex + start + frame).withUnsafeBytes { Array($0.bindMemory(to: Int16.self)) }
+      return (samples.reduce(0.0) { $0 + pow(Double($1) / 32768, 2) } / Double(samples.count)).squareRoot()
+    }
+    guard let loudest = peaks.max(), loudest > 0.002 else { return pcm }
+    let threshold = max(loudest * 0.02, 0.001)
+    guard let first = peaks.firstIndex(where: { $0 > threshold }), let last = peaks.lastIndex(where: { $0 > threshold }) else { return pcm }
+    let start = max(0, first - 10) * frame, end = min(pcm.count, (last + 11) * frame)
+    return pcm.subdata(in: pcm.startIndex + start ..< pcm.startIndex + end)
+  }
+
+  /// 刚开始说话时先把连接建好，说完就能直接传
+  public func warmUp() {
+    guard let url = URL(string: baseURL), url.scheme == "https" else { return }
+    var request = URLRequest(url: url, timeoutInterval: 5)
+    request.httpMethod = "HEAD"
+    session.dataTask(with: request).resume()
+  }
+
+  /// 服务商提供的模型。不认识 sub_type 的服务会返回全部
+  public func models(speech: Bool) async throws -> [String] {
+    struct Reply: Decodable {
+      struct Model: Decodable { var id: String }
+      var data: [Model]
+    }
+    var request = try makeRequest("models?sub_type=\(speech ? "speech-to-text" : "chat")")
+    request.httpMethod = "GET"
+    return try await JSONDecoder().decode(Reply.self, from: send(request)).data.map(\.id).sorted()
   }
 
   public func transcribe(wav: Data) async throws -> String {

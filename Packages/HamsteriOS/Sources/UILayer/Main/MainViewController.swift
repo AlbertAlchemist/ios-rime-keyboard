@@ -163,6 +163,10 @@ extension MainViewController {
       presentViewController(AssistantSettingsViewController())
     case .toolbarItems:
       presentViewController(ToolbarItemsViewController())
+    case .keyCorrection:
+      presentViewController(KeyCorrectionViewController())
+    case .mcp:
+      presentViewController(MCPViewController())
     case .liveStyle:
       presentViewController(LiveStyleViewController())
     case .main:

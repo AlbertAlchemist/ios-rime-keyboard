@@ -104,12 +104,12 @@ public extension KeyboardInputViewController {
 
   /// 第二位候选字上屏
   func selectSecondaryCandidate() {
-    rimeContext.selectCandidate(index: 1)
+    rimeContext.selectSuggestion(at: 1)
   }
 
   /// 第三位候选字上屏
   func selectTertiaryCandidate() {
-    rimeContext.selectCandidate(index: 2)
+    rimeContext.selectSuggestion(at: 2)
   }
 
   /// 光标移动句首

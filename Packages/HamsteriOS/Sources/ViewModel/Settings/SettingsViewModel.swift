@@ -149,6 +149,22 @@ public class SettingsViewModel: ObservableObject {
           }
         ),
         .init(
+          icon: UIImage(systemName: "hand.tap")!,
+          text: "按键纠错",
+          accessoryType: .disclosureIndicator,
+          navigationAction: { [unowned self] in
+            self.mainViewModel.subViewSubject.send(.keyCorrection)
+          }
+        ),
+        .init(
+          icon: UIImage(systemName: "point.3.connected.trianglepath.dotted")!,
+          text: "MCP",
+          accessoryType: .disclosureIndicator,
+          navigationAction: { [unowned self] in
+            self.mainViewModel.subViewSubject.send(.mcp)
+          }
+        ),
+        .init(
           icon: UIImage(systemName: "antenna.radiowaves.left.and.right")!,
           text: "联网调试",
           accessoryType: .disclosureIndicator,

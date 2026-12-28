@@ -30,6 +30,10 @@ struct AssistantSettingsView: View {
   @State private var baseURL = AssistantSettings.baseURL
   @State private var translateModel = AssistantSettings.translateModel
   @State private var speechModel = AssistantSettings.speechModel
+  @State private var streamsSpeech = AssistantSettings.streamsSpeech
+  @State private var speechTiming = AssistantSettings.speechTiming
+  @State private var picksSpeech = false
+  @State private var picksTranslate = false
   @Environment(\.scenePhase) private var scenePhase
 
   var body: some View {
@@ -55,6 +59,19 @@ struct AssistantSettingsView: View {
       }
 
       Section {
+        modelRow("语音识别", speechModel) { picksSpeech = true }
+          .sheet(isPresented: $picksSpeech) { ModelPickerView(isSpeech: true, model: $speechModel) }
+          .onChange(of: speechModel) { AssistantSettings.speechModel = $0 }
+        modelRow("翻译", translateModel) { picksTranslate = true }
+          .sheet(isPresented: $picksTranslate) { ModelPickerView(isSpeech: false, model: $translateModel) }
+          .onChange(of: translateModel) { AssistantSettings.translateModel = $0 }
+      } header: {
+        Text("模型")
+      } footer: {
+        if !speechTiming.isEmpty { Text("上次语音：\(speechTiming)") }
+      }
+
+      Section {
         switch microphone {
         case .granted:
           Label("麦克风已允许", systemImage: "checkmark.circle.fill").foregroundColor(.green)
@@ -71,10 +88,12 @@ struct AssistantSettingsView: View {
         }
         Toggle("按住空格说话", isOn: $holdSpaceToTalk)
           .onChange(of: holdSpaceToTalk) { AssistantSettings.holdSpaceToTalk = $0 }
+        Toggle("边说边出字", isOn: $streamsSpeech)
+          .onChange(of: streamsSpeech) { AssistantSettings.streamsSpeech = $0 }
       } header: {
         Text("语音")
       } footer: {
-        Text("打开后，移动光标改为在空格上直接左右滑动。键盘还需要在系统设置里打开「允许完全访问」。")
+        Text("边说边出字会在说话时反复识别已经录到的部分，请求次数更多；用按量收费的模型时可以关掉。\n「按住空格说话」打开后，移动光标改为在空格上直接左右滑动。键盘还需要在系统设置里打开「允许完全访问」。")
       }
 
       Section {
@@ -88,11 +107,21 @@ struct AssistantSettingsView: View {
 
       Section("高级") {
         field("服务地址", $baseURL) { AssistantSettings.baseURL = $0 }
-        field("翻译模型", $translateModel) { AssistantSettings.translateModel = $0 }
-        field("语音模型", $speechModel) { AssistantSettings.speechModel = $0 }
       }
     }
-    .onChange(of: scenePhase) { _ in microphone = AVAudioSession.sharedInstance().recordPermission }
+    .onChange(of: scenePhase) { _ in
+      speechTiming = AssistantSettings.speechTiming
+      microphone = AVAudioSession.sharedInstance().recordPermission
+    }
+  }
+
+  private func modelRow(_ title: String, _ name: String, action: @escaping () -> Void) -> some View {
+    Button(action: action) {
+      VStack(alignment: .leading, spacing: 2) {
+        Text(title).font(.caption).foregroundColor(.secondary)
+        Text(name).foregroundColor(.primary)
+      }
+    }
   }
 
   private func field(_ title: String, _ text: Binding<String>, save: @escaping (String) -> Void) -> some View {

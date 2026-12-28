@@ -28,6 +28,9 @@ public class KeyboardTouchView: NibLessView {
   /// UITouch 所属的按键
   private var touchOnButton: [UITouch: UIView] = [:]
 
+  /// 按下时可以改判给旁边的键。参数：落点、最近的键、还按着没松开的键
+  var reassign: ((CGPoint, KeyboardButton, [KeyboardButton]) -> KeyboardButton)?
+
   override init(frame: CGRect) {
     super.init(frame: frame)
 
@@ -61,7 +64,12 @@ public class KeyboardTouchView: NibLessView {
     for touch in touches {
       // 返回 touch 在给定视图坐标系中的当前位置。
       let point = touch.location(in: self)
-      guard let button = findNearestView(point) else { continue }
+      guard var button = findNearestView(point) else { continue }
+      if let key = button as? KeyboardButton, let reassign = reassign {
+        let chosen = reassign(point, key, touchOnButton.values.compactMap { $0 as? KeyboardButton })
+        chosen.isTouchReassigned = chosen !== key
+        button = chosen
+      }
       guard touchOwnership(touch, button: button) else { continue }
 
       // 未释放的旧按键被新按键顶替

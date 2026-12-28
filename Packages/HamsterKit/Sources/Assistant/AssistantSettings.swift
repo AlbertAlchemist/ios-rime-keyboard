@@ -57,6 +57,57 @@ public enum AssistantSettings {
     set { store.set(newValue.map(\.rawValue), forKey: "assistant.toolbarItems") }
   }
 
+  /// 按键纠错：手指落在两键交界处时，按拼音判断是哪个
+  public static var adjustsKeyArea: Bool {
+    get { flag("assistant.adjustsKeyArea", default: true) }
+    set { store.set(newValue, forKey: "assistant.adjustsKeyArea") }
+  }
+
+  /// 按键纠错：打出不成拼音的内容时，补上换成旁边键的候选
+  public static var suggestsNeighborKeys: Bool {
+    get { flag("assistant.suggestsNeighborKeys", default: true) }
+    set { store.set(newValue, forKey: "assistant.suggestsNeighborKeys") }
+  }
+
+  /// 边说边出字：说话时反复识别已经录到的部分
+  public static var streamsSpeech: Bool {
+    get { flag("assistant.streamsSpeech", default: true) }
+    set { store.set(newValue, forKey: "assistant.streamsSpeech") }
+  }
+
+  /// 上次语音的用时，给挑模型作参考
+  public static var speechTiming: String {
+    get { text("assistant.speechTiming", default: "") }
+    set { store.set(newValue, forKey: "assistant.speechTiming") }
+  }
+
+  // MARK: - MCP
+
+  public static var mcpEnabled: Bool {
+    get { flag("mcp.enabled", default: false) }
+    set { store.set(newValue, forKey: "mcp.enabled") }
+  }
+
+  /// 允许 MCP 碰打字习惯和剪贴板历史
+  public static var mcpAllowsPersonalData: Bool {
+    get { flag("mcp.personalData", default: false) }
+    set { store.set(newValue, forKey: "mcp.personalData") }
+  }
+
+  /// MCP 的令牌，第一次用时随机生成
+  public static var mcpToken: String {
+    let saved = secret("mcpToken")
+    return saved.isEmpty ? renewMCPToken() : saved
+  }
+
+  @discardableResult
+  public static func renewMCPToken() -> String {
+    var bytes = [UInt8](repeating: 0, count: 24)
+    guard SecRandomCopyBytes(kSecRandomDefault, bytes.count, &bytes) == errSecSuccess else { return "" }
+    let token = bytes.map { String(format: "%02x", $0) }.joined()
+    return saveSecret(token, for: "mcpToken") == errSecSuccess ? token : ""
+  }
+
   /// 记录剪贴板历史（只存在本机）
   public static var recordClipboard: Bool {
     get { flag("assistant.recordClipboard", default: true) }
@@ -72,11 +123,11 @@ public enum AssistantSettings {
   // MARK: - API Key
 
   /// Key 放在钥匙串里，以 AppGroup 作访问组，App 与键盘共用
-  private static var keyQuery: [String: Any] {
+  private static func keyQuery(_ account: String) -> [String: Any] {
     var query: [String: Any] = [
       kSecClass as String: kSecClassGenericPassword,
       kSecAttrService as String: "mykeys.assistant",
-      kSecAttrAccount as String: "apiKey",
+      kSecAttrAccount as String: account,
     ]
     if HamsterConstants.appGroupAvailable {
       query[kSecAttrAccessGroup as String] = HamsterConstants.appGroupName
@@ -84,8 +135,10 @@ public enum AssistantSettings {
     return query
   }
 
-  public static var apiKey: String {
-    var query = keyQuery
+  public static var apiKey: String { secret("apiKey") }
+
+  private static func secret(_ account: String) -> String {
+    var query = keyQuery(account)
     query[kSecReturnData as String] = true
     query[kSecMatchLimit as String] = kSecMatchLimitOne
     var result: AnyObject?
@@ -95,11 +148,13 @@ public enum AssistantSettings {
 
   /// 保存 Key，传空字符串则删除。返回系统错误码，0 表示成功
   @discardableResult
-  public static func saveAPIKey(_ key: String) -> OSStatus {
+  public static func saveAPIKey(_ key: String) -> OSStatus { saveSecret(key, for: "apiKey") }
+
+  private static func saveSecret(_ key: String, for account: String) -> OSStatus {
     let key = key.trimmingCharacters(in: .whitespacesAndNewlines)
-    let deleted = SecItemDelete(keyQuery as CFDictionary)
+    let deleted = SecItemDelete(keyQuery(account) as CFDictionary)
     guard !key.isEmpty else { return deleted == errSecItemNotFound ? errSecSuccess : deleted }
-    var item = keyQuery
+    var item = keyQuery(account)
     item[kSecValueData as String] = Data(key.utf8)
     item[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
     return SecItemAdd(item as CFDictionary, nil)

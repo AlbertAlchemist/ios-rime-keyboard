@@ -236,6 +236,57 @@ final class AssistantKeyboardTest: XCTestCase {
     XCTAssertEqual(try PropertyListDecoder().decode(HamsterConfiguration.self, from: data).keyboards, configuration.keyboards)
   }
 
+  /// 边说边出字：停顿时先识别，松手后没有新话就直接用，不再等
+  func testStreamingSpeech() async throws {
+    let saved = AssistantSettings.streamsSpeech
+    defer { AssistantSettings.streamsSpeech = saved }
+    let speech = Data((0 ..< 1600).flatMap { _ in [UInt8(0), UInt8(0x20)] }), silence = Data(count: 3200)
+    func pause() async { try? await Task.sleep(nanoseconds: 60_000_000) }
+
+    AssistantSettings.streamsSpeech = true
+    let voice = VoiceInput()
+    var requests: [Int] = [], partials: [String] = [], result: String?
+    voice.transcribe = { requests.append($0.count); return "第\(requests.count)次" }
+    voice.onPartial = { partials.append($0) }
+    voice.onText = { result = $0 }
+    voice.beginForTesting()
+    for _ in 0 ..< 10 { voice.append(speech); await pause() }
+    XCTAssertEqual(partials, ["第1次"])
+    for _ in 0 ..< 4 { voice.append(silence); await pause() }
+    XCTAssertEqual(partials.last, "第2次")
+    voice.finish()
+    XCTAssertEqual(result, "第2次")
+    XCTAssertEqual(requests.count, 2)
+    XCTAssertEqual(voice.state, .idle)
+
+    // 松手前还在说：最后整段再识别一次
+    result = nil
+    voice.beginForTesting()
+    for _ in 0 ..< 10 { voice.append(speech); await pause() }
+    for _ in 0 ..< 3 { voice.append(speech) }
+    voice.finish()
+    XCTAssertEqual(voice.state, .recognizing)
+    await pause()
+    XCTAssertEqual(result, "第4次")
+    XCTAssertEqual(requests.last, 13 * 3200)
+
+    // 取消时撤掉已经显示的
+    voice.beginForTesting()
+    for _ in 0 ..< 10 { voice.append(speech); await pause() }
+    voice.cancel()
+    XCTAssertEqual(partials.last, "")
+
+    // 关掉后只在松手时识别
+    AssistantSettings.streamsSpeech = false
+    let before = requests.count
+    voice.beginForTesting()
+    for _ in 0 ..< 10 { voice.append(speech); await pause() }
+    XCTAssertEqual(requests.count, before)
+    voice.finish()
+    await pause()
+    XCTAssertEqual(requests.count, before + 1)
+  }
+
   func testVoiceLevel() {
     XCTAssertEqual(VoiceInput.level(of: Data(count: 3200)), 0)
     let loud = Data((0 ..< 1600).flatMap { _ in [UInt8(0xFF), UInt8(0x3F)] })

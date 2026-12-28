@@ -2,7 +2,7 @@
 //  KeyboardPreviewViewController.swift
 //
 //  只在调试版里有：把键盘直接放进 App 里显示，给云端自动截图用。
-//  启动参数 -preview keys|typing|commit|expand|busy|numbers|more|edit|clipboard|translate|voice|emoji|assistant|toolbar|custom|custom-more|live|live-send|live-style|debug
+//  启动参数 -preview keys|typing|commit|expand|busy|numbers|more|edit|clipboard|translate|voice|emoji|assistant|toolbar|custom|custom-more|live|live-send|live-style|debug|correction|typo|area|mcp
 //
 
 #if DEBUG
@@ -21,6 +21,12 @@ public final class KeyboardPreviewViewController: UIViewController {
     LiveStyle.isEnabled = name == "live-style"
     LiveStyle.address = "127.0.0.1"
     AssistantSettings.toolbarItems = name.hasPrefix("custom") ? [.script, .voice, .translate, .clipboard, .dismiss] : KeyboardTool.standard
+    if name == "mcp" {
+      // 自动测试要拿令牌连进来。只在调试版里有
+      AssistantSettings.mcpEnabled = true
+      MCPService.shared.refresh()
+      try? AssistantSettings.mcpToken.write(to: FileManager.sandboxDirectory.appendingPathComponent("mcp-token-debug.txt"), atomically: true, encoding: .utf8)
+    }
     super.init(nibName: nil, bundle: nil)
   }
 
@@ -30,8 +36,8 @@ public final class KeyboardPreviewViewController: UIViewController {
   override public func viewDidLoad() {
     super.viewDidLoad()
     view.backgroundColor = .systemBackground
-    if ["assistant", "toolbar", "debug"].contains(name) {
-      let page = UINavigationController(rootViewController: name == "toolbar" ? ToolbarItemsViewController() : name == "debug" ? LiveStyleViewController() : AssistantSettingsViewController())
+    if ["assistant", "toolbar", "debug", "correction", "mcp"].contains(name) {
+      let page = UINavigationController(rootViewController: name == "toolbar" ? ToolbarItemsViewController() : name == "debug" ? LiveStyleViewController() : name == "correction" ? KeyCorrectionViewController() : name == "mcp" ? MCPViewController() : AssistantSettingsViewController())
       addChild(page)
       page.view.frame = view.bounds
       view.addSubview(page.view)
@@ -78,7 +84,7 @@ public final class KeyboardPreviewViewController: UIViewController {
 
   override public func viewDidAppear(_ animated: Bool) {
     super.viewDidAppear(animated)
-    guard !["assistant", "toolbar", "debug"].contains(name) else { return }
+    guard !["assistant", "toolbar", "debug", "correction", "mcp"].contains(name) else { return }
     textView.becomeFirstResponder()
     DispatchQueue.main.asyncAfter(deadline: .now() + 4) { [weak self] in self?.act() }
   }
@@ -87,6 +93,12 @@ public final class KeyboardPreviewViewController: UIViewController {
     let context = keyboard.keyboardContext
     switch name {
     case "typing", "busy": type("nihao")
+    case "typo":
+      // 关掉触控调整，看邻键候选
+      AssistantSettings.adjustsKeyArea = false
+      keyboard.simulatePresses([("n", 0), ("i", 0), ("h", 0), ("s", -0.4), ("o", 0)])
+      AssistantSettings.adjustsKeyArea = true
+    case "area": keyboard.simulatePresses([("n", 0), ("i", 0), ("h", 0), ("s", -0.45), ("o", 0)])
     case "expand":
       type("nihao")
       DispatchQueue.main.asyncAfter(deadline: .now() + 1) { context.candidatesViewState = .expand }
