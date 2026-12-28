@@ -41,23 +41,28 @@ jobs:
         with: {name: ipa-log, path: build.log}
 
   tests:
+    strategy:
+      fail-fast: false
+      matrix:
+        package: [HamsterKit, HamsterKeyboardKit]
     runs-on: macos-15-intel
     timeout-minutes: 60
+    env:
+      P: ${{ matrix.package }}
     steps:
       - uses: actions/checkout@v7
       - name: Test
         run: |
           ID=$(xcrun simctl list devices available -j | jq -r '[.devices[][]|select(.name|startswith("iPhone"))][0].udid')
-          xcrun simctl boot $ID; xcrun simctl bootstatus $ID -b
-          fail=0
-          for P in HamsterKit HamsterKeyboardKit; do
-            (cd Packages/$P && xcodebuild test -scheme $P -destination "id=$ID" -derivedDataPath ../../build/tests > ../../test-$P.log 2>&1) || fail=1
-            grep -E 'error:|Executed|\*\* TEST' test-$P.log | sort -u | head -40
-          done
-          exit $fail
+          xcrun simctl boot $ID
+          cd Packages/$P
+          R=0
+          xcodebuild test -scheme $P -destination "id=$ID" -derivedDataPath ../../build/tests > ../../test-$P.log 2>&1 || R=$?
+          grep -E 'error:|Executed|\*\* TEST' ../../test-$P.log | sort -u | head -60
+          exit $R
       - if: always()
         uses: actions/upload-artifact@v4
-        with: {name: test-logs, path: "test-*.log"}
+        with: {name: "test-logs-${{ matrix.package }}", path: "test-*.log"}
 
   simulator:
     runs-on: macos-15-intel

@@ -417,7 +417,7 @@ public extension RimeContext {
 
     /// 仅在部署得到有效方案列表时重置为内置默认方案，避免异常情况下清空现有状态
     if !schemas.isEmpty {
-      let defaultSchema = schemas.first(where: { $0.schemaId == HamsterConstants.defaultRimeSchemaId }) ?? schemas.first
+      let defaultSchema = schemas.preferred ?? schemas.first
       self.schemas = schemas
       self.selectSchemas = defaultSchema.map { [$0] } ?? []
       self.currentSchema = defaultSchema
@@ -1022,5 +1022,12 @@ public extension RimeContext {
 
       return false
     })
+  }
+}
+
+public extension Array where Element == RimeSchema {
+  /// 按 HamsterConstants.preferredRimeSchemaIds 的先后挑默认方案
+  var preferred: RimeSchema? {
+    HamsterConstants.preferredRimeSchemaIds.lazy.compactMap { id in first { $0.schemaId == id } }.first
   }
 }

@@ -58,6 +58,9 @@ public enum HamsterConstants {
   /// 默认内置输入方案 schema_id
   public static let defaultRimeSchemaId = "wanxiang"
 
+  /// 首次启动或重置时选用哪个方案，按先后顺序；装了自己的词库（白霜）就优先用它
+  public static let preferredRimeSchemaIds = ["rime_frost", defaultRimeSchemaId]
+
   /// 仓内置用户方案 zip 包文件名
   public static let userDataZipFile = "\(defaultRimeSchemaName).zip"
 

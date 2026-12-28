@@ -315,7 +315,7 @@ public extension RimeViewModel {
       )
 
       // 从重置后实际部署成功的方案中选择默认方案（优先内置万象拼音）
-      if let defaultSchema = rimeContext.schemas.first(where: { $0.schemaId == HamsterConstants.defaultRimeSchemaId }) ?? rimeContext.schemas.first {
+      if let defaultSchema = rimeContext.schemas.preferred ?? rimeContext.schemas.first {
         rimeContext.selectSchemas = [defaultSchema]
         rimeContext.currentSchema = defaultSchema
       }
