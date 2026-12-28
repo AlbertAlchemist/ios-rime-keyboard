@@ -9,14 +9,34 @@ import Foundation
 
 /// Hamster 应用常量
 public enum HamsterConstants {
-  /// AppGroup ID
-  public static let appGroupName = "group.dev.fuxiao.app.Hamster"
+  /// 工程里写的 AppGroup ID
+  public static let baseAppGroupName = "group.mykeys.app"
+
+  /// 实际可用的 AppGroup ID
+  /// SideStore / AltStore 重签时会改掉组名，并把新名字写进 Info.plist 的 ALTAppGroups
+  public static let appGroupName: String = {
+    let renamed = Bundle.main.object(forInfoDictionaryKey: "ALTAppGroups") as? [String] ?? []
+    return renamed.first { $0.hasPrefix(baseAppGroupName) } ?? renamed.first ?? baseAppGroupName
+  }()
+
+  /// AppGroup 共享目录是否真的可用
+  public static let appGroupAvailable =
+    FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroupName) != nil
+
+  /// 共享目录；签名没带上 AppGroup 时退回自己的目录，不闪退（此时 App 与键盘不互通）
+  public static var sharedContainerURL: URL {
+    FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroupName)
+      ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+  }
 
   /// iCloud ID
-  public static let iCloudID = "iCloud.dev.fuxiao.app.hamsterapp"
+  public static let iCloudID = "iCloud.mykeys.app"
+
+  /// 免费签名没有 iCloud 权限，用到 CloudKit 会直接闪退
+  public static let cloudKitEnabled = false
 
   /// keyboard Bundle ID
-  public static let keyboardBundleID = "dev.fuxiao.app.Hamster.HamsterKeyboard"
+  public static let keyboardBundleID = "mykeys.app.keyboard"
 
   /// 跳转至系统添加键盘URL
   public static let addKeyboardPath = "app-settings:root=General&path=Keyboard/KEYBOARDS"
@@ -43,5 +63,5 @@ public enum HamsterConstants {
 
   /// APP URL
   /// 注意: 此值需要与info.plist中的参数保持一致
-  public static let appURL = "hamster://dev.fuxiao.app.hamster"
+  public static let appURL = "mykeys://mykeys.app"
 }

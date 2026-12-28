@@ -1,3 +1,15 @@
+# 自用键盘
+
+基于[仓输入法](https://github.com/imfuxiao/Hamster)修改的个人版本，不是官方版本，问题请不要反馈给原作者。
+
+- 改了应用标识，可以和仓同时安装
+- 去掉 iCloud，免费 Apple ID 也能签名
+- 安装包由 GitHub Actions 编译
+
+下面是原项目的说明。
+
+---
+
 # 「仓」输入法
 
 一款基于「[中州韻輸入法引擎／Rime Input Method Engine](https://github.com/rime/librime)」的 iOS 版本输入法.

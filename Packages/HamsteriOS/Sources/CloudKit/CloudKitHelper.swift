@@ -20,6 +20,12 @@ class CloudKitHelper {
 
   private init() {}
 
+  private func check() throws {
+    guard HamsterConstants.cloudKitEnabled else {
+      throw NSError(domain: "CloudKit", code: 1, userInfo: [NSLocalizedDescriptionKey: "这个版本没有 iCloud 功能"])
+    }
+  }
+
   /// 测试方法，向 CloudKit 添加测试数据
   public func _testInsertInputSchema() async throws {
     let database = CKContainer(identifier: HamsterConstants.iCloudID).publicCloudDatabase
@@ -35,6 +41,7 @@ class CloudKitHelper {
 
   /// 获取公共库下输入方案列表
   public func inputSchemaList(_ title: String = "", callback: @escaping InputSchemaCallback) async throws {
+    try check()
     // 构建查询
     let predicate: NSPredicate
     if !title.isEmpty {
@@ -56,17 +63,20 @@ class CloudKitHelper {
 
   /// 根据游标查询输入方案
   public func inputSchemaListByCursor(_ cursor: CKQueryOperation.Cursor, callback: @escaping InputSchemaCallback) async throws {
+    try check()
     database.fetch(withCursor: cursor, desiredKeys: Self.inputSchemaRecordDesiredKeys, resultsLimit: Self.resultLimit) { result in
       callback(result)
     }
   }
 
   public func getRecord(id: CKRecord.ID) async throws -> CKRecord {
+    try check()
     return try await database.record(for: id)
   }
 
   public func saveRecord(_ record: CKRecord) async throws -> CKRecord {
-    try await database.save(record)
+    try check()
+    return try await database.save(record)
   }
 }
 
