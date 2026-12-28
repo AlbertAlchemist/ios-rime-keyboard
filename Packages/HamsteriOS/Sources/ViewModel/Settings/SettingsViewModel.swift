@@ -141,6 +141,22 @@ public class SettingsViewModel: ObservableObject {
       ]),
       SettingSectionModel(title: "键盘相关", items: [
         .init(
+          icon: UIImage(systemName: "square.grid.2x2")!,
+          text: "工具栏",
+          accessoryType: .disclosureIndicator,
+          navigationAction: { [unowned self] in
+            self.mainViewModel.subViewSubject.send(.toolbarItems)
+          }
+        ),
+        .init(
+          icon: UIImage(systemName: "antenna.radiowaves.left.and.right")!,
+          text: "联网调试",
+          accessoryType: .disclosureIndicator,
+          navigationAction: { [unowned self] in
+            self.mainViewModel.subViewSubject.send(.liveStyle)
+          }
+        ),
+        .init(
           icon: UIImage(systemName: "keyboard")!,
           text: "键盘设置",
           accessoryType: .disclosureIndicator,

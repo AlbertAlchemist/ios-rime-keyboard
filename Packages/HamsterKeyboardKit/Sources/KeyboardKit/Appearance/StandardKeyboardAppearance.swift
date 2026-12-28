@@ -150,6 +150,9 @@ open class StandardKeyboardAppearance: KeyboardAppearance {
     }
   }
 
+  /// 配置变了，重新读配色
+  func clearColorCache() { cacheHamsterKeyboardColor.removeAll() }
+
   /// 仓输入法配色
   open func hamsterColor() -> HamsterKeyboardColor? {
     guard keyboardContext.hamsterConfiguration?.keyboard?.enableColorSchema ?? false else { return nil }

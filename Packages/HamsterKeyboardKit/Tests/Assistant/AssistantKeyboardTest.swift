@@ -56,6 +56,148 @@ final class AssistantKeyboardTest: XCTestCase {
     XCTAssertEqual(try PropertyListDecoder().decode(HamsterConfiguration.self, from: data), config)
   }
 
+  func testTranslationBuffer() {
+    let host = FakeDocument("原有", cursor: 2)
+    let buffer = TranslationBuffer()
+    buffer.host = { host }
+    var returns = 0
+    buffer.onReturn = { returns += 1 }
+    buffer.insertText("你😀好")
+    buffer.adjustTextPosition(byCharacterOffset: -2)
+    XCTAssertEqual(buffer.before, "你")
+    buffer.adjustTextPosition(byCharacterOffset: 1)
+    XCTAssertEqual(buffer.before, "你😀")
+    buffer.deleteBackward()
+    XCTAssertEqual(buffer.text, "你好")
+    buffer.insertText("\n")
+    XCTAssertEqual(returns, 1)
+    XCTAssertEqual(buffer.text, "你好")
+    XCTAssertEqual(host.text, "原有")
+    // 翻译框空了，删除才轮到输入框
+    buffer.deleteBackward(); buffer.adjustTextPosition(byCharacterOffset: 9); buffer.deleteBackward()
+    XCTAssertEqual(host.text, "原有")
+    buffer.deleteBackward()
+    XCTAssertEqual(host.text, "原")
+  }
+
+  /// 真的输入框加上假的翻译，走一遍流程
+  private func makeTranslator(_ text: String) -> (LiveTranslator, UITextViewDocument) {
+    AssistantSettings.translateTarget = "auto"
+    let host = UITextViewDocument(text)
+    let translator = LiveTranslator()
+    translator.host = { host }
+    translator.delay = 0.05
+    translator.translate = { text, _ in "<\(text)>" }
+    return (translator, host)
+  }
+
+  private func wait(_ seconds: Double = 0.4) async { try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000)) }
+
+  func testLiveTranslate() async {
+    let (translator, host) = makeTranslator("原有")
+    translator.start()
+    translator.buffer.insertText("你好")
+    await wait()
+    XCTAssertEqual(host.view.text, "原有<你好>")
+    translator.buffer.insertText("吗")
+    await wait()
+    XCTAssertEqual(host.view.text, "原有<你好吗>", "译文要整段替换")
+    // 回车：定下来，接着下一句
+    translator.buffer.insertText("\n")
+    XCTAssertNil(host.view.markedTextRange)
+    XCTAssertTrue(translator.isActive)
+    translator.buffer.insertText("好")
+    // 还没译完就点完成，要等译文
+    translator.finish()
+    XCTAssertTrue(translator.isActive)
+    await wait()
+    XCTAssertFalse(translator.isActive)
+    XCTAssertEqual(host.view.text, "原有<你好吗><好>")
+    XCTAssertNil(host.view.markedTextRange)
+  }
+
+  /// 有时读不到输入框的内容，不能因此把一句话拆开
+  func testLiveTranslateUnreadableHost() async {
+    let (translator, host) = makeTranslator("原有")
+    translator.start()
+    translator.buffer.insertText("你好")
+    await wait(0.6)
+    host.isUnreadable = true
+    translator.buffer.insertText("我们")
+    await wait()
+    XCTAssertEqual(host.view.text, "原有<你好我们>")
+    translator.cancel()
+    XCTAssertEqual(host.view.text, "原有")
+  }
+
+  func testLiveTranslateCancelAndSelection() async {
+    let (translator, host) = makeTranslator("一二三")
+    let view = host.view
+    view.selectedRange = NSRange(location: 1, length: 1)
+    translator.start()
+    await wait()
+    XCTAssertEqual(view.text, "一<二>三")
+    translator.cancel()
+    XCTAssertEqual(view.text, "一二三", "取消要放回选中的原文")
+    // 删空翻译框，译文也跟着消失
+    translator.start()
+    translator.buffer.insertText("好")
+    await wait()
+    translator.buffer.deleteBackward()
+    XCTAssertEqual(view.text, "一二三")
+    translator.cancel()
+  }
+
+  func testLiveTranslateFailureAndMove() async {
+    let (translator, host) = makeTranslator("")
+    struct Offline: Error {}
+    translator.translate = { _, _ in throw Offline() }
+    translator.start()
+    translator.buffer.insertText("你")
+    translator.finish()
+    await wait()
+    XCTAssertTrue(translator.isActive, "没译成不能关掉，免得丢了原文")
+    XCTAssertNotNil(translator.message)
+    XCTAssertEqual(translator.buffer.text, "你")
+    translator.translate = { text, _ in "<\(text)>" }
+    translator.buffer.insertText("好")
+    await wait()
+    XCTAssertEqual(host.view.text, "<你好>")
+    await wait() // 等它确认译文读得到
+    // 点到开头：前面的译文算定下来，后面只译新打的
+    host.view.unmarkText()
+    host.view.selectedRange = NSRange(location: 0, length: 0)
+    translator.buffer.insertText("吗")
+    await wait()
+    XCTAssertEqual(host.view.text, "<吗><你好>")
+    // App 里点了发送，输入框清空，翻译框也清空
+    host.view.text = ""
+    translator.hostChanged()
+    await wait()
+    XCTAssertEqual(translator.buffer.text, "")
+  }
+
+  func testLiveStyle() throws {
+    XCTAssertEqual(LiveStyle.url(for: "my-mac.local")?.absoluteString, "http://my-mac.local:47865/style.yaml")
+    XCTAssertEqual(LiveStyle.url(for: "http://10.0.0.2:99/a.yaml")?.absoluteString, "http://10.0.0.2:99/a.yaml")
+    XCTAssertNil(LiveStyle.url(for: "file:///etc/hosts"))
+    var root = URL(fileURLWithPath: #filePath)
+    for _ in 0 ..< 5 { root.deleteLastPathComponent() }
+    let base = try HamsterConfigurationRepositories.shared.loadFromYAML(root.appendingPathComponent("Resources/SharedSupport/hamster.yaml"))
+    let sample = try String(contentsOf: root.appendingPathComponent("scripts/style.yaml"), encoding: .utf8)
+    // 示例文件写的就是自带的样子，叠上去不变
+    XCTAssertEqual(LiveStyle.apply(sample, to: base), base)
+    XCTAssertEqual(KeyboardStyle.current.translateHeight, 46)
+    let changed = LiveStyle.apply("toolbar: {heightOfToolbar: 44}\nstyle: {translatePrompt: \"译成{target}：{text}\"}\nrime: {maximumNumberOfCandidateWords: 1}", to: base)
+    XCTAssertEqual(changed?.toolbar?.heightOfToolbar, 44)
+    XCTAssertEqual(changed?.toolbar?.candidateWordFontSize, base.toolbar?.candidateWordFontSize)
+    XCTAssertEqual(changed?.rime, base.rime, "输入方案不能从网络上改")
+    XCTAssertEqual(AssistantClient.translatePrompt("你好", to: .english), "译成英文：你好")
+    XCTAssertEqual(LiveStyle.apply("toolbar: [", to: base), base)
+    XCTAssertNil(AssistantClient.promptTemplate)
+    XCTAssertEqual(KeyboardStyle.current, KeyboardStyle())
+  }
+
   private let samples = ["一段话", "第一段\n第二段😀\n\n\n第三段 end", "\n开头是空行", "结尾是空行\n\n"]
 
   func testReadAll() async {
@@ -99,4 +241,27 @@ final class AssistantKeyboardTest: XCTestCase {
     let loud = Data((0 ..< 1600).flatMap { _ in [UInt8(0xFF), UInt8(0x3F)] })
     XCTAssertGreaterThan(VoiceInput.level(of: loud), 0.9)
   }
+}
+
+/// 用真的 UITextView 当 App 的输入框
+private final class UITextViewDocument: NSObject, UITextDocumentProxy {
+  let view = UITextView()
+  var isUnreadable = false
+  init(_ text: String) {
+    super.init()
+    view.text = text
+    view.selectedRange = NSRange(location: text.utf16.count, length: 0)
+  }
+
+  let documentIdentifier = UUID()
+  var documentInputMode: UITextInputMode?
+  var hasText: Bool { view.hasText }
+  var selectedText: String? { view.selectedRange.length == 0 ? nil : (view.text as NSString).substring(with: view.selectedRange) }
+  var documentContextBeforeInput: String? { isUnreadable ? nil : (view.text as NSString).substring(to: view.selectedRange.location) }
+  var documentContextAfterInput: String? { isUnreadable ? nil : (view.text as NSString).substring(from: view.selectedRange.location) }
+  func adjustTextPosition(byCharacterOffset offset: Int) { view.selectedRange.location += offset }
+  func setMarkedText(_ text: String, selectedRange: NSRange) { view.setMarkedText(text, selectedRange: selectedRange) }
+  func unmarkText() { view.unmarkText() }
+  func insertText(_ text: String) { view.insertText(text) }
+  func deleteBackward() { view.deleteBackward() }
 }

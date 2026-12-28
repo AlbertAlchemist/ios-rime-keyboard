@@ -1,0 +1,100 @@
+# 联网调试的样式文件。保存后，正开着的键盘一两秒内换上。
+# 不想改的行可以删掉，删掉就用手机上原来的设置。写错格式时整份不生效。
+
+# 细节外观
+style:
+  plateLight: "#E3E6EB"      # 候选栏底板，浅色
+  plateDark: "#292929"       # 候选栏底板，深色
+  plateRadius: 10            # 底板圆角
+  toolbarIconSize: 17        # 工具栏图标大小
+  candidateRadius: 8         # 首选词白块的圆角
+  translateHeight: 46        # 翻译框高度
+  translateDelay: 0.45       # 停下几秒后开始翻译
+  # 翻译的措辞，不写就用自带的。{target} 是语言，{text} 是原文
+  # translatePrompt: "把下面的文本翻译成{target}，语气自然口语化，不要额外解释。\n\n{text}"
+
+toolbar:
+  heightOfToolbar: 55        # 工具栏高度
+  candidateWordFontSize: 20  # 候选词字号
+
+keyboard:
+  # 配色，色值是 0x透明度+蓝绿红。要改就整段一起留着
+  colorSchemas:
+    - schemaName: apple_light
+      name: 苹果浅色
+      author: custom
+      back_color: "0x01E8E4E2"
+      button_back_color: "0xFFFFFFFF"
+      button_pressed_back_color: "0xFFD6D2D0"
+      button_front_color: "0xFF000000"
+      button_pressed_front_color: "0xFF000000"
+      button_swipe_front_color: "0xFF8E8A8A"
+      border_color: "0xFFFFFFFF"
+      text_color: "0xFF000000"
+      hilited_candidate_back_color: "0xFFFFFFFF"
+      hilited_candidate_text_color: "0xFF000000"
+      hilited_comment_text_color: "0xFF8E8A8A"
+      hilited_candidate_label_color: "0xFF000000"
+      candidate_text_color: "0xFF000000"
+      comment_text_color: "0xFF8E8A8A"
+      label_color: "0xFF000000"
+      corner_radius: 9 # 只能是整数
+    - schemaName: apple_dark
+      name: 苹果深色
+      author: custom
+      back_color: "0x01171717"
+      button_back_color: "0xFF3D3D3D"
+      button_pressed_back_color: "0xFF7D7D7D"
+      button_front_color: "0xFFFFFFFF"
+      button_pressed_front_color: "0xFFFFFFFF"
+      button_swipe_front_color: "0xFFA0A0A0"
+      border_color: "0xFF3D3D3D"
+      text_color: "0xFFFFFFFF"
+      hilited_candidate_back_color: "0xFF3D3D3D"
+      hilited_candidate_text_color: "0xFFFFFFFF"
+      hilited_comment_text_color: "0xFFA0A0A0"
+      hilited_candidate_label_color: "0xFFFFFFFF"
+      candidate_text_color: "0xFFFFFFFF"
+      comment_text_color: "0xFFA0A0A0"
+      label_color: "0xFFFFFFFF"
+      corner_radius: 9 # 只能是整数
+    - schemaName: hamster_dark
+      name: 仓・深色／Hamster Dark
+      author: Morse <morse.hsiao@gmail.com>
+      back_color: 0x28201E # 键盘背景色
+      button_back_color: 0x3B302C # 按键背景色
+      button_pressed_back_color: 0x54433D # 按下时按键背景色
+      button_front_color: 0xF4EFEC # 按键上文字颜色
+      button_pressed_front_color: 0xFFFFFF # 按下时按键上文字颜色
+      button_swipe_front_color: 0xB5A49B # 按键上划动文字的颜色
+      corner_radius: 5 # 按键圆角半径
+      border_color: 0x1C1614 # 按键边框颜色
+      text_color: 0xC0B0A7 # 组字区域文字颜色
+      hilited_candidate_back_color: 0x56423A # 候选栏首选文字区域背景色
+      hilited_candidate_text_color: 0xE4C16E # 候选栏首选文字颜色
+      hilited_comment_text_color: 0xC8D898 # 候选栏首选文字 Comment 信息颜色
+      hilited_candidate_label_color: 0xE6BC8F # 候选栏首选序号颜色
+      candidate_text_color: 0xF0E9E5 # 候选栏次选文字颜色
+      comment_text_color: 0xAB998F # 候选栏次选文字 Comment 信息颜色
+      label_color: 0x99857A # 候选栏次选序号颜色
+    - schemaName: hamster_light
+      name: 仓・浅色／Hamster Light
+      author: Morse <morse.hsiao@gmail.com>
+      back_color: 0xE0D9D5 # 键盘背景色
+      button_back_color: 0xFFFFFF # 按键背景色
+      button_pressed_back_color: 0xF0E8E4 # 按下时按键背景色
+      button_front_color: 0x29231F # 按键上文字颜色
+      button_pressed_front_color: 0x181411 # 按下时按键上文字颜色
+      button_swipe_front_color: 0x80726B # 按键上划动文字的颜色
+      corner_radius: 5 # 按键圆角半径
+      border_color: 0xC9BFB8 # 按键边框颜色
+      text_color: 0x63554B # 组字区域文字颜色
+      hilited_candidate_back_color: 0xFAECE2 # 候选栏首选文字区域背景色
+      hilited_candidate_text_color: 0xDC631D # 候选栏首选文字颜色
+      hilited_comment_text_color: 0xD07B4A # 候选栏首选文字 Comment 信息颜色
+      hilited_candidate_label_color: 0xB06C2B # 候选栏首选序号颜色
+      candidate_text_color: 0x29231F # 候选栏次选文字颜色
+      comment_text_color: 0x80726B # 候选栏次选文字 Comment 信息颜色
+      label_color: 0x94847B # 候选栏次选序号颜色
+
+# 按键布局也能改：从手机的 hamster.yaml 里复制整段 keyboards: 过来

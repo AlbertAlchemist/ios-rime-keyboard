@@ -65,6 +65,7 @@ class CandidatesPagingCollectionView: UICollectionView {
     diffableDataSource.apply(snapshot, animatingDifferences: false)
 
     self.backgroundColor = UIColor.clear
+    hideEdgeEffects()
     // 水平划动状态下不允许垂直划动
     self.showsHorizontalScrollIndicator = false
     self.alwaysBounceHorizontal = false

@@ -90,6 +90,7 @@ public class CandidateBarView: NibLessView {
     view.backgroundColor = .clear
     view.addSubview(stateImageView)
     view.addSubview(verticalLine)
+    verticalLine.isHidden = true
 
     NSLayoutConstraint.activate([
       verticalLine.topAnchor.constraint(equalTo: view.topAnchor, constant: 3),
@@ -230,13 +231,12 @@ public class CandidateBarView: NibLessView {
   @objc func changeState() {
     let state: State = keyboardContext.candidatesViewState.isCollapse() ? .expand : .collapse
     stateImageView.image = stateImage(state)
-    verticalLine.isHidden = state == .expand
     keyboardContext.candidatesViewState = state
   }
 
   // 状态图片
   func stateImage(_ state: State) -> UIImage? {
-    let config = UIImage.SymbolConfiguration(pointSize: 20, weight: .regular, scale: .default)
+    let config = UIImage.SymbolConfiguration(pointSize: 16, weight: .light, scale: .default)
     return state == .collapse
       ? UIImage(systemName: "chevron.down", withConfiguration: config)
       : UIImage(systemName: "chevron.up", withConfiguration: config)

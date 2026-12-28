@@ -2,7 +2,7 @@
 //  KeyboardPreviewViewController.swift
 //
 //  只在调试版里有：把键盘直接放进 App 里显示，给云端自动截图用。
-//  启动参数 -preview keys|typing|commit|numbers|edit|clipboard|translate|voice|emoji|assistant
+//  启动参数 -preview keys|typing|commit|expand|busy|numbers|more|edit|clipboard|translate|voice|emoji|assistant|toolbar|custom|custom-more|live|live-send|live-style|debug
 //
 
 #if DEBUG
@@ -17,6 +17,10 @@ public final class KeyboardPreviewViewController: UIViewController {
 
   public init(name: String) {
     self.name = name
+    LiveStyle.saved = nil
+    LiveStyle.isEnabled = name == "live-style"
+    LiveStyle.address = "127.0.0.1"
+    AssistantSettings.toolbarItems = name.hasPrefix("custom") ? [.script, .voice, .translate, .clipboard, .dismiss] : KeyboardTool.standard
     super.init(nibName: nil, bundle: nil)
   }
 
@@ -26,8 +30,8 @@ public final class KeyboardPreviewViewController: UIViewController {
   override public func viewDidLoad() {
     super.viewDidLoad()
     view.backgroundColor = .systemBackground
-    if name == "assistant" {
-      let page = UINavigationController(rootViewController: AssistantSettingsViewController())
+    if ["assistant", "toolbar", "debug"].contains(name) {
+      let page = UINavigationController(rootViewController: name == "toolbar" ? ToolbarItemsViewController() : name == "debug" ? LiveStyleViewController() : AssistantSettingsViewController())
       addChild(page)
       page.view.frame = view.bounds
       view.addSubview(page.view)
@@ -44,6 +48,16 @@ public final class KeyboardPreviewViewController: UIViewController {
     // 真机上键盘后面的灰底由系统画
     let backdrop = UIView()
     backdrop.backgroundColor = UIColor { $0.userInterfaceStyle == .dark ? UIColor(white: 0.17, alpha: 1) : UIColor(red: 0.82, green: 0.83, blue: 0.86, alpha: 1) }
+    if name == "busy" {
+      // 模仿真机：App 的内容从键盘后面透上来
+      let chat = UILabel(frame: view.bounds)
+      chat.numberOfLines = 0
+      chat.font = .boldSystemFont(ofSize: 22)
+      chat.textColor = .systemIndigo
+      chat.text = String(repeating: "后面的聊天内容会透上来，挡住候选词。", count: 40)
+      view.addSubview(chat)
+      backdrop.alpha = 0.35
+    }
     addChild(keyboard)
     let board = keyboard.view!
     [backdrop, board].forEach {
@@ -64,7 +78,7 @@ public final class KeyboardPreviewViewController: UIViewController {
 
   override public func viewDidAppear(_ animated: Bool) {
     super.viewDidAppear(animated)
-    guard name != "assistant" else { return }
+    guard !["assistant", "toolbar", "debug"].contains(name) else { return }
     textView.becomeFirstResponder()
     DispatchQueue.main.asyncAfter(deadline: .now() + 4) { [weak self] in self?.act() }
   }
@@ -72,7 +86,11 @@ public final class KeyboardPreviewViewController: UIViewController {
   private func act() {
     let context = keyboard.keyboardContext
     switch name {
-    case "typing": type("nihao")
+    case "typing", "busy": type("nihao")
+    case "expand":
+      type("nihao")
+      DispatchQueue.main.asyncAfter(deadline: .now() + 1) { context.candidatesViewState = .expand }
+    case "more", "custom-more": context.toolPanel = .more
     case "commit":
       type("nihao")
       DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in self?.type(" ") }
@@ -82,7 +100,19 @@ public final class KeyboardPreviewViewController: UIViewController {
       var history = ClipboardHistory()
       ["第一条复制的文字", "https://example.com", "Second line"].forEach { history.add($0) }
       context.toolPanel = .clipboard
-    case "translate": context.toolPanel = .translate
+    case "live", "live-send":
+      // 假的翻译，只看流程
+      context.translator.translate = { text, _ in
+        try await Task.sleep(nanoseconds: 300_000_000)
+        return ["你好": "Hello", "你好我们": "Hello, we"][text] ?? "[\(text)]"
+      }
+      context.translator.start()
+      let steps = ["nihao", " ", "women"] + (name == "live-send" ? [" ", "\n"] : [])
+      for (index, step) in steps.enumerated() {
+        DispatchQueue.main.asyncAfter(deadline: .now() + Double(index) * 1.2 + 0.5) { [weak self] in
+          step == "\n" ? self?.keyboard.textDocumentProxy.insertText(step) : self?.type(step)
+        }
+      }
     case "voice":
       context.voiceInput.start(holding: false)
       context.toolPanel = .voice

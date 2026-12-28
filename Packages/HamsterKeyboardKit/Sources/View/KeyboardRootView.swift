@@ -149,6 +149,22 @@ class KeyboardRootView: NibLessView {
     return view
   }()
 
+  /// 翻译框，平时高度为 0
+  private lazy var translateStrip: TranslateStrip = {
+    let view = TranslateStrip(translator: keyboardContext.translator)
+    view.translatesAutoresizingMaskIntoConstraints = false
+    return view
+  }()
+
+  private lazy var translateStripHeight = translateStrip.heightAnchor.constraint(equalToConstant: 0)
+
+  private func showTranslateStrip(_ isActive: Bool) {
+    translateStrip.isHidden = !isActive
+    translateStrip.overrideUserInterfaceStyle = keyboardContext.colorScheme
+    translateStrip.backgroundColor = .keyboardPlate(dark: keyboardContext.colorScheme == .dark)
+    translateStripHeight.constant = isActive ? CGFloat(KeyboardStyle.current.translateHeight ?? 46) : 0
+  }
+
   /// 主键盘
   private lazy var primaryKeyboardView: UIView = {
     if let view = chooseKeyboard(keyboardType: keyboardContext.keyboardType) {
@@ -231,8 +247,10 @@ class KeyboardRootView: NibLessView {
   /// 构建视图层次
   override func constructViewHierarchy() {
     if keyboardContext.enableToolbar {
+      addSubview(translateStrip)
       addSubview(toolbarView)
       addSubview(primaryKeyboardView)
+      showTranslateStrip(keyboardContext.translator.isActive)
     } else {
       addSubview(primaryKeyboardView)
     }
@@ -262,7 +280,11 @@ class KeyboardRootView: NibLessView {
   /// 工具栏静态约束（不会发生变动）
   func createToolbarStaticConstraints() -> [NSLayoutConstraint] {
     return [
-      toolbarView.topAnchor.constraint(equalTo: topAnchor),
+      translateStrip.topAnchor.constraint(equalTo: topAnchor, constant: 2),
+      translateStrip.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 3),
+      translateStrip.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -3),
+      translateStripHeight,
+      toolbarView.topAnchor.constraint(equalTo: translateStrip.bottomAnchor),
       toolbarView.leadingAnchor.constraint(equalTo: leadingAnchor),
       toolbarView.trailingAnchor.constraint(equalTo: trailingAnchor)
     ]
@@ -308,18 +330,35 @@ class KeyboardRootView: NibLessView {
     }
     let view: UIView
     switch panel {
+    case .more:
+      let key = keyboardContext.hamsterConfiguration?.rime?.keyValueOfSwitchSimplifiedAndTraditional ?? ""
+      view = MorePanelView(
+        items: KeyboardTool.hidden(from: AssistantSettings.toolbarItems),
+        isEnglish: rimeContext.asciiMode,
+        isTraditional: rimeContext.isTraditionalMode(key)
+      ) { [weak self] item in
+        guard let self = self else { return }
+        (self.toolbarView as? KeyboardToolbarView)?.perform(item)
+        // 切换类的点完就回到按键
+        if item == .language || item == .script { self.keyboardContext.toolPanel = nil }
+      }
     case .edit: view = EditPanelView(context: keyboardContext)
     case .clipboard: view = ClipboardPanelView(context: keyboardContext)
-    case .translate: view = TranslatePanelView(context: keyboardContext, openApp: openApp)
     case .voice: view = VoicePanelView(context: keyboardContext, voice: keyboardContext.voiceInput, openApp: openApp)
     }
     view.overrideUserInterfaceStyle = keyboardContext.colorScheme
+    // 面板里的文字也不能让 App 的内容透上来
+    if (appearance.backgroundStyle.backgroundColor?.cgColor.alpha ?? 0) <= 0.9 {
+      view.backgroundColor = .keyboardPlate(dark: keyboardContext.colorScheme == .dark)
+      view.layer.cornerRadius = KeyboardStyle.current.radius
+      view.layer.cornerCurve = .continuous
+    }
     view.translatesAutoresizingMaskIntoConstraints = false
     addSubview(view)
     NSLayoutConstraint.activate([
       view.topAnchor.constraint(equalTo: toolbarView.bottomAnchor),
-      view.leadingAnchor.constraint(equalTo: leadingAnchor),
-      view.trailingAnchor.constraint(equalTo: trailingAnchor),
+      view.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 3),
+      view.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -3),
       view.bottomAnchor.constraint(equalTo: bottomAnchor)
     ])
     toolPanelView = view
@@ -332,6 +371,12 @@ class KeyboardRootView: NibLessView {
         .dropFirst()
         .receive(on: DispatchQueue.main)
         .sink { [weak self] in self?.showToolPanel($0) }
+        .store(in: &subscriptions)
+      keyboardContext.translator.$isActive
+        .removeDuplicates()
+        .dropFirst()
+        .receive(on: DispatchQueue.main)
+        .sink { [weak self] in self?.showTranslateStrip($0) }
         .store(in: &subscriptions)
     }
 
@@ -356,6 +401,7 @@ class KeyboardRootView: NibLessView {
         userInterfaceStyle = $0.userInterfaceStyle
         setupAppearance()
         if keyboardContext.enableToolbar {
+          showTranslateStrip(keyboardContext.translator.isActive)
           toolbarView.setNeedsLayout()
         }
         primaryKeyboardView.setNeedsLayout()

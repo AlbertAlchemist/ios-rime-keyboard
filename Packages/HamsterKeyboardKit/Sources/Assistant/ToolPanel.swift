@@ -10,9 +10,9 @@ import HamsterUIKit
 import UIKit
 
 public enum ToolPanel: Equatable {
+  case more
   case edit
   case clipboard
-  case translate
   case voice
 }
 
@@ -79,6 +79,59 @@ extension UIView {
       child.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -inset),
     ])
   }
+}
+
+extension UIColor {
+  /// 候选栏和面板的不透明底色
+  static func keyboardPlate(dark: Bool) -> UIColor {
+    let style = KeyboardStyle.current
+    return dark
+      ? KeyboardStyle.color(style.plateDark) ?? UIColor(white: 0.16, alpha: 1)
+      : KeyboardStyle.color(style.plateLight) ?? UIColor(red: 0.89, green: 0.90, blue: 0.92, alpha: 1)
+  }
+}
+
+extension UIScrollView {
+  /// iOS 26 起滚动内容靠近边缘会被系统虚化，候选词不需要
+  func hideEdgeEffects() {
+    #if compiler(>=6.2)
+    if #available(iOS 26.0, *) {
+      [topEdgeEffect, bottomEdgeEffect, leftEdgeEffect, rightEdgeEffect].forEach { $0.isHidden = true }
+    }
+    #endif
+  }
+}
+
+// MARK: - 更多
+
+/// 没有直接显示在工具栏上的功能
+final class MorePanelView: UIView {
+  init(items: [KeyboardTool], isEnglish: Bool, isTraditional: Bool, perform: @escaping (KeyboardTool) -> Void) {
+    super.init(frame: .zero)
+    let columns = 3
+    let buttons: [UIView] = items.map { item in
+      var title = item.title
+      if item == .language { title = isEnglish ? "换成中文" : "换成英文" }
+      if item == .script { title = isTraditional ? "换成简体" : "换成繁体" }
+      return PanelButton(title, symbol: item.symbol) { perform(item) }
+    }
+    let rows = stride(from: 0, to: buttons.count, by: columns).map { start -> UIStackView in
+      var row = Array(buttons[start ..< min(start + columns, buttons.count)])
+      while row.count < columns { row.append(UIView()) }
+      return UIStackView(.horizontal, row)
+    }
+    let grid = UIStackView(.vertical, rows)
+    addSubview(grid)
+    NSLayoutConstraint.activate([
+      grid.topAnchor.constraint(equalTo: topAnchor, constant: 6),
+      grid.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 6),
+      grid.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -6),
+      grid.heightAnchor.constraint(equalToConstant: CGFloat(rows.count) * 60 - 6),
+    ])
+  }
+
+  @available(*, unavailable)
+  required init?(coder: NSCoder) { fatalError() }
 }
 
 // MARK: - 编辑
@@ -314,130 +367,6 @@ final class ClipboardPanelView: UIView, UITableViewDataSource, UITableViewDelega
       done(true)
     }
     return UISwipeActionsConfiguration(actions: [delete])
-  }
-}
-
-// MARK: - 翻译
-
-final class TranslatePanelView: UIView {
-  private let context: KeyboardContext
-  private let openApp: () -> Void
-  private let sourceLabel = UILabel()
-  private let result = UITextView()
-  private var task: Task<Void, Never>?
-  private var source = ""
-  /// 原文是选中的，还是光标前的一段
-  private var isSelection = false
-
-  private lazy var languages: UISegmentedControl = {
-    let control = UISegmentedControl(items: TranslateTarget.allCases.map(\.title))
-    control.selectedSegmentIndex = TranslateTarget.allCases.firstIndex { $0.rawValue == AssistantSettings.translateTarget } ?? 0
-    control.addAction(UIAction { [weak self] action in
-      guard let index = (action.sender as? UISegmentedControl)?.selectedSegmentIndex else { return }
-      AssistantSettings.translateTarget = TranslateTarget.allCases[index].rawValue
-      self?.translate()
-    }, for: .valueChanged)
-    return control
-  }()
-
-  private lazy var replaceButton = PanelButton("替换原文", size: 15) { [weak self] in self?.replace() }
-  private lazy var insertButton = PanelButton("插入", size: 15) { [weak self] in self?.insert() }
-  private lazy var copyButton = PanelButton("复制", size: 15) { [weak self] in self?.copyResult() }
-
-  init(context: KeyboardContext, openApp: @escaping () -> Void) {
-    self.context = context
-    self.openApp = openApp
-    super.init(frame: .zero)
-
-    sourceLabel.font = .systemFont(ofSize: 13)
-    sourceLabel.textColor = .secondaryLabel
-    sourceLabel.numberOfLines = 2
-    result.isEditable = false
-    result.isSelectable = false
-    result.font = .systemFont(ofSize: 16)
-    result.backgroundColor = UIColor { $0.userInterfaceStyle == .dark ? UIColor(white: 1, alpha: 0.12) : .white }
-    result.layer.cornerRadius = 8.5
-
-    let bar = UIStackView(.horizontal, [
-      PanelButton("返回", size: 15) { [weak self] in self?.context.toolPanel = nil },
-      copyButton, insertButton, replaceButton,
-    ])
-    bar.heightAnchor.constraint(equalToConstant: 40).isActive = true
-    pin(UIStackView(.vertical, equal: false, [languages, sourceLabel, result, bar]), inset: 6)
-    translate()
-  }
-
-  deinit { task?.cancel() }
-
-  @available(*, unavailable)
-  required init?(coder: NSCoder) { fatalError() }
-
-  private var hasResult = false {
-    didSet { [replaceButton, insertButton, copyButton].forEach { $0.isEnabled = hasResult } }
-  }
-
-  private func translate() {
-    task?.cancel()
-    hasResult = false
-    let proxy = context.textDocumentProxy
-    let selected = proxy.selectedText ?? ""
-    isSelection = !selected.isEmpty
-    source = isSelection ? selected : (proxy.documentContextBeforeInput ?? "")
-    let text = source.trimmingCharacters(in: .whitespacesAndNewlines)
-    guard !text.isEmpty else {
-      sourceLabel.text = "没有要翻译的文字"
-      result.text = "先打好字，或在文章里选中一段，再点翻译。"
-      return
-    }
-    sourceLabel.text = (isSelection ? "选中的：" : "光标前的：") + text
-    guard !AssistantSettings.apiKey.isEmpty else {
-      result.text = "还没填 API Key。请打开 App 的「翻译与语音」填写。"
-      return
-    }
-    result.text = "翻译中…"
-    let target = TranslateTarget(rawValue: AssistantSettings.translateTarget) ?? .auto
-    task = Task { [weak self] in
-      do {
-        let translated = try await AssistantClient().translate(text, to: target)
-        guard !Task.isCancelled else { return }
-        self?.result.text = translated
-        self?.hasResult = true
-      } catch {
-        guard !Task.isCancelled else { return }
-        self?.result.text = "没翻译成：\(error.localizedDescription)"
-      }
-    }
-  }
-
-  private func replace() {
-    let proxy = context.textDocumentProxy
-    if isSelection {
-      // 选中的文字没变才替换
-      guard proxy.selectedText == source else { return changed() }
-    } else {
-      guard proxy.documentContextBeforeInput == source else { return changed() }
-      for _ in 0 ..< source.count { proxy.deleteBackward() }
-    }
-    proxy.insertText(result.text)
-    context.toolPanel = nil
-  }
-
-  private func changed() {
-    sourceLabel.text = "原文已经变了，请重新翻译，或点「插入」"
-  }
-
-  private func insert() {
-    // 有选中的文字时直接插入会把它盖掉，先把光标移到后面
-    let proxy = context.textDocumentProxy
-    if proxy.selectedText?.isEmpty == false { proxy.adjustTextPosition(byCharacterOffset: 1) }
-    proxy.insertText(result.text)
-    context.toolPanel = nil
-  }
-
-  private func copyResult() {
-    UIPasteboard.general.string = result.text
-    ClipboardRecorder.record(result.text)
-    sourceLabel.text = "译文已复制"
   }
 }
 

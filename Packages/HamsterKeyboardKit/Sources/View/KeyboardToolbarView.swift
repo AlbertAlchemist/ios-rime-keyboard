@@ -29,32 +29,57 @@ class KeyboardToolbarView: NibLessView {
 
   // MARK: - 常用功能按钮
 
-  /// 打开 App
-  private lazy var iconButton = makeButton(symbol: "gearshape", label: "设置") { [weak self] in
-    self?.actionHandler.handle(.release, on: .url(URL(string: "\(HamsterConstants.appURL)/main"), id: "openHamster"))
+  /// 没有直接显示的功能收在「更多」里
+  private lazy var moreButton = makeButton(symbol: "square.grid.2x2", label: "更多") { [weak self] in self?.toggle(.more) }
+
+  /// 直接显示的功能，在 App 的「工具栏」里选择
+  private var items: [KeyboardTool] = []
+  private var itemButtons: [KeyboardTool: UIButton] = [:]
+
+  /// 设置变了才重新排列
+  private func reloadItems() {
+    let new = AssistantSettings.toolbarItems
+    guard new != items || commonFunctionBar.arrangedSubviews.isEmpty else { return }
+    items = new
+    commonFunctionBar.arrangedSubviews.forEach { $0.removeFromSuperview() }
+    itemButtons = [:]
+    for item in new {
+      itemButtons[item] = makeButton(symbol: item == .language || item == .script ? nil : item.symbol, label: item.title) { [weak self] in self?.perform(item) }
+    }
+    let more = KeyboardTool.hidden(from: new).isEmpty ? [] : [moreButton]
+    (more + new.compactMap { itemButtons[$0] }).forEach(commonFunctionBar.addArrangedSubview)
+    updateButtons()
   }
 
-  private lazy var clipboardButton = makeButton(symbol: "doc.on.clipboard", label: "剪贴板") { [weak self] in self?.toggle(.clipboard) }
-  private lazy var editButton = makeButton(symbol: "character.cursor.ibeam", label: "编辑") { [weak self] in self?.toggle(.edit) }
-  private lazy var languageButton = makeButton(label: "中英切换") { [weak self] in self?.send(.switchChineseOrEnglish) }
-  private lazy var scriptButton = makeButton(label: "简繁切换") { [weak self] in self?.send(.simplifiedTraditionalSwitch) }
-  private lazy var translateButton = makeButton(symbol: "translate", fallback: "character.book.closed", label: "翻译") { [weak self] in self?.toggle(.translate) }
-  private lazy var voiceButton = makeButton(symbol: "mic", label: "语音") { [weak self] in self?.toggleVoice() }
-
-  /// 收起键盘
-  private lazy var dismissKeyboardButton = makeButton(symbol: "chevron.down", label: "收起键盘") { [weak self] in
-    self?.actionHandler.handle(.release, on: .dismissKeyboard)
+  override func didMoveToWindow() {
+    super.didMoveToWindow()
+    if window != nil { reloadItems() }
   }
 
-  private var buttons: [UIButton] {
-    var buttons = [clipboardButton, editButton, languageButton, scriptButton, translateButton, voiceButton]
-    if keyboardContext.displayAppIconButton { buttons.insert(iconButton, at: 0) }
-    if keyboardContext.displayKeyboardDismissButton { buttons.append(dismissKeyboardButton) }
-    return buttons
+  /// 执行一个功能，工具栏和「更多」共用
+  func perform(_ item: KeyboardTool) {
+    switch item {
+    case .clipboard: toggle(.clipboard)
+    case .edit: toggle(.edit)
+    case .translate:
+      keyboardContext.toolPanel = nil
+      let translator = keyboardContext.translator
+      translator.isActive ? translator.finish() : translator.start()
+    case .voice: toggleVoice()
+    case .language: send(.switchChineseOrEnglish)
+    case .script: send(.simplifiedTraditionalSwitch)
+    case .settings: actionHandler.handle(.release, on: .url(URL(string: "\(HamsterConstants.appURL)/main"), id: "openHamster"))
+    case .dismiss:
+      keyboardContext.toolPanel = nil
+      actionHandler.handle(.release, on: .dismissKeyboard)
+    }
   }
+
+  /// 不透明的底板。键盘底色近乎透明，系统又在后面垫了玻璃，没有它，App 里的内容会透到候选词后面
+  private let plate = UIView()
 
   /// 常用功能栏
-  private lazy var commonFunctionBar = UIStackView(.horizontal, spacing: 0, buttons)
+  private lazy var commonFunctionBar = UIStackView(.horizontal, spacing: 0, [])
 
   /// 候选文字视图
   lazy var candidateBarView: CandidateBarView = {
@@ -79,6 +104,7 @@ class KeyboardToolbarView: NibLessView {
     super.init(frame: .zero)
 
     setupSubview()
+    reloadItems()
 
     combine()
   }
@@ -100,11 +126,20 @@ class KeyboardToolbarView: NibLessView {
   }
 
   override func constructViewHierarchy() {
+    plate.translatesAutoresizingMaskIntoConstraints = false
+    plate.isUserInteractionEnabled = false
+    plate.layer.cornerRadius = KeyboardStyle.current.radius
+    plate.layer.cornerCurve = .continuous
+    addSubview(plate)
     addSubview(commonFunctionBar)
   }
 
   override func activateViewConstraints() {
     NSLayoutConstraint.activate([
+      plate.topAnchor.constraint(equalTo: topAnchor, constant: 2),
+      plate.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -2),
+      plate.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 3),
+      plate.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -3),
       commonFunctionBar.topAnchor.constraint(equalTo: topAnchor),
       commonFunctionBar.bottomAnchor.constraint(equalTo: bottomAnchor),
       commonFunctionBar.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 4),
@@ -114,13 +149,16 @@ class KeyboardToolbarView: NibLessView {
 
   override func setupAppearance() {
     self.style = appearance.candidateBarStyle
+    // 配色自带不透明底色时就不用底板
+    plate.isHidden = (appearance.backgroundStyle.backgroundColor?.cgColor.alpha ?? 0) > 0.9
+    plate.backgroundColor = .keyboardPlate(dark: keyboardContext.colorScheme == .dark)
     updateButtons()
   }
 
   private func makeButton(symbol: String? = nil, fallback: String = "", label: String, action: @escaping () -> Void) -> UIButton {
     let button = UIButton(type: .system)
     if let symbol = symbol {
-      let configuration = UIImage.SymbolConfiguration(pointSize: 19)
+      let configuration = UIImage.SymbolConfiguration(pointSize: CGFloat(KeyboardStyle.current.toolbarIconSize ?? 17), weight: .light)
       button.setImage(UIImage(systemName: symbol, withConfiguration: configuration) ?? UIImage(systemName: fallback, withConfiguration: configuration), for: .normal)
     }
     button.accessibilityLabel = label
@@ -128,33 +166,37 @@ class KeyboardToolbarView: NibLessView {
     return button
   }
 
-  /// 「中/英」这样的切换键：当前的一个用正常颜色，另一个变淡
-  private func setSwitch(_ button: UIButton, _ first: String, _ second: String, isFirst: Bool) {
-    let color = style.toolbarButtonFrontColor
-    let dim = color.withAlphaComponent(0.35)
-    let title = NSMutableAttributedString()
-    title.append(NSAttributedString(string: first, attributes: [.font: UIFont.systemFont(ofSize: isFirst ? 18 : 13), .foregroundColor: isFirst ? color : dim]))
-    title.append(NSAttributedString(string: "/", attributes: [.font: UIFont.systemFont(ofSize: 13), .foregroundColor: dim]))
-    title.append(NSAttributedString(string: second, attributes: [.font: UIFont.systemFont(ofSize: isFirst ? 13 : 18), .foregroundColor: isFirst ? dim : color]))
-    UIView.performWithoutAnimation {
-      button.setAttributedTitle(title, for: .normal)
-      button.layoutIfNeeded()
-    }
-    button.accessibilityValue = isFirst ? first : second
-  }
-
   private func updateButtons() {
     let panel = keyboardContext.toolPanel
-    let color = style.toolbarButtonFrontColor
-    buttons.forEach { $0.tintColor = color }
-    if panel == .clipboard { clipboardButton.tintColor = .systemBlue }
-    if panel == .edit { editButton.tintColor = .systemBlue }
-    if panel == .translate { translateButton.tintColor = .systemBlue }
-    if panel == .voice { voiceButton.tintColor = .systemBlue }
+    let color = style.toolbarButtonFrontColor.withAlphaComponent(0.75)
+    moreButton.tintColor = color
+    itemButtons.values.forEach { $0.tintColor = color }
+    if let panel = panel {
+      let item: KeyboardTool?
+      switch panel {
+      case .more: item = nil
+      case .clipboard: item = .clipboard
+      case .edit: item = .edit
+      case .voice: item = .voice
+      }
+      (item.flatMap { itemButtons[$0] } ?? moreButton).tintColor = .systemBlue
+    }
 
+    if keyboardContext.translator.isActive { itemButtons[.translate]?.tintColor = .systemBlue }
+
+    // 只显示当前的一个字
     let key = keyboardContext.hamsterConfiguration?.rime?.keyValueOfSwitchSimplifiedAndTraditional ?? ""
-    setSwitch(languageButton, "中", "英", isFirst: !rimeContext.asciiMode)
-    setSwitch(scriptButton, "简", "繁", isFirst: !rimeContext.isTraditionalMode(key))
+    show(rimeContext.asciiMode ? "英" : "中", on: itemButtons[.language], color: color)
+    show(rimeContext.isTraditionalMode(key) ? "繁" : "简", on: itemButtons[.script], color: color)
+  }
+
+  private func show(_ text: String, on button: UIButton?, color: UIColor) {
+    guard let button = button else { return }
+    UIView.performWithoutAnimation {
+      button.setAttributedTitle(NSAttributedString(string: text, attributes: [.font: UIFont.systemFont(ofSize: 17), .foregroundColor: color]), for: .normal)
+      button.layoutIfNeeded()
+    }
+    button.accessibilityValue = text
   }
 
   private func send(_ command: ShortcutCommand) {
@@ -176,6 +218,10 @@ class KeyboardToolbarView: NibLessView {
   func combine() {
     // 面板开关、方案选项变化时更新按钮
     keyboardContext.$toolPanel
+      .receive(on: DispatchQueue.main)
+      .sink { [weak self] _ in self?.updateButtons() }
+      .store(in: &subscriptions)
+    keyboardContext.translator.$isActive
       .receive(on: DispatchQueue.main)
       .sink { [weak self] _ in self?.updateButtons() }
       .store(in: &subscriptions)

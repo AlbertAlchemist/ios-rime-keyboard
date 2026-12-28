@@ -161,6 +161,10 @@ extension MainViewController {
       presentAboutViewController()
     case .assistant:
       presentViewController(AssistantSettingsViewController())
+    case .toolbarItems:
+      presentViewController(ToolbarItemsViewController())
+    case .liveStyle:
+      presentViewController(LiveStyleViewController())
     case .main:
       presentMainViewController()
     default:

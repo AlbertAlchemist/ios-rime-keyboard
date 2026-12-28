@@ -85,8 +85,14 @@ public struct AssistantClient {
 
   // MARK: - 翻译
 
+  /// 自己改过的措辞，{target} 是语言，{text} 是原文
+  public static var promptTemplate: String?
+
   public static func translatePrompt(_ text: String, to target: TranslateTarget) -> String {
     let target = target.resolved(for: text)
+    if let template = promptTemplate, template.contains("{text}") {
+      return template.replacingOccurrences(of: "{target}", with: target.title).replacingOccurrences(of: "{text}", with: text)
+    }
     if target == .chinese || text.isMostlyChinese {
       return "把下面的文本翻译成\(target.title)，不要额外解释。\n\n\(text)"
     }

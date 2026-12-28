@@ -42,6 +42,12 @@ public enum SettingsSubView: String {
   /// 翻译与语音页面
   case assistant
 
+  /// 工具栏按钮页面
+  case toolbarItems
+
+  /// 联网调试页面
+  case liveStyle
+
   /// 主页面
   case main
 

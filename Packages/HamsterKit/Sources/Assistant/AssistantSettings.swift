@@ -51,6 +51,12 @@ public enum AssistantSettings {
     set { store.set(newValue, forKey: "assistant.holdSpaceToTalk") }
   }
 
+  /// 直接显示在工具栏上的按钮，按顺序
+  public static var toolbarItems: [KeyboardTool] {
+    get { KeyboardTool.parse(store.stringArray(forKey: "assistant.toolbarItems")) }
+    set { store.set(newValue.map(\.rawValue), forKey: "assistant.toolbarItems") }
+  }
+
   /// 记录剪贴板历史（只存在本机）
   public static var recordClipboard: Bool {
     get { flag("assistant.recordClipboard", default: true) }

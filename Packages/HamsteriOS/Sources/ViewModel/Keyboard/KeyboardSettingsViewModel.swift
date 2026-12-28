@@ -924,18 +924,6 @@ public class KeyboardSettingsViewModel: ObservableObject, Hashable, Identifiable
           enableToolbar = $0
         }),
       .init(
-        text: "显示应用图标",
-        toggleValue: { [unowned self] in displayAppIconButton },
-        toggleHandled: { [unowned self] in
-          displayAppIconButton = $0
-        }),
-      .init(
-        text: "显示键盘收起图标",
-        toggleValue: { [unowned self] in displayKeyboardDismissButton },
-        toggleHandled: { [unowned self] in
-          displayKeyboardDismissButton = $0
-        }),
-      .init(
         text: "显示候选项序号",
         toggleValue: { [unowned self] in displayIndexOfCandidateWord },
         toggleHandled: { [unowned self] in

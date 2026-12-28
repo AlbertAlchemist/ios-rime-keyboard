@@ -43,11 +43,13 @@ open class KeyboardInputViewController: UIInputViewController, KeyboardControlle
     // setupNextKeyboardBehavior()
     // KeyboardUrlOpener.shared.controller = self
     setupCombineRIMEInput()
+    setupTranslator()
   }
 
   override open func viewWillAppear(_ animated: Bool) {
     super.viewWillAppear(animated)
     setupRIME()
+    applySavedStyle()
     viewWillSetupKeyboard()
     viewWillSyncWithContext()
     setupVoiceInput()
@@ -66,12 +68,65 @@ open class KeyboardInputViewController: UIInputViewController, KeyboardControlle
     super.viewDidAppear(animated)
 //    viewWillHandleDictationResult()
     if hasFullAccess { ClipboardRecorder.check() }
+    watchStyle()
   }
 
   override open func viewWillDisappear(_ animated: Bool) {
     super.viewWillDisappear(animated)
     keyboardContext.toolPanel = nil
     keyboardContext.voiceInput.close()
+    keyboardContext.translator.suspend()
+    styleTask?.cancel()
+  }
+
+  // MARK: - 边打边译
+
+  private func setupTranslator() {
+    let translator = keyboardContext.translator
+    translator.host = { [weak self] in self?.mainTextDocumentProxy }
+    translator.$isActive
+      .removeDuplicates()
+      .dropFirst()
+      .receive(on: DispatchQueue.main)
+      .sink { [weak self] _ in
+        guard let self = self else { return }
+        // 打字的去向变了，没打完的拼音不带过去
+        self.rimeContext.reset()
+        self.viewWillSyncWithContext()
+      }
+      .store(in: &cancellables)
+  }
+
+  // MARK: - 联网调试
+
+  private var baseConfiguration: HamsterConfiguration?
+  private var styleTask: Task<Void, Never>?
+
+  private func applySavedStyle() {
+    if baseConfiguration == nil { baseConfiguration = keyboardContext.hamsterConfiguration }
+    keyboardContext.hamsterConfiguration = LiveStyle.apply(LiveStyle.saved, to: baseConfiguration)
+    keyboardContext.translator.delay = min(max(KeyboardStyle.current.translateDelay ?? 0.45, 0.1), 3)
+    (keyboardAppearance as? StandardKeyboardAppearance)?.clearColorCache()
+  }
+
+  /// 键盘显示着的时候隔一会儿看一次，样式变了就重画
+  private func watchStyle() {
+    styleTask?.cancel()
+    guard hasFullAccess, LiveStyle.isEnabled else { return }
+    styleTask = Task { [weak self] in
+      var changed = false
+      while !Task.isCancelled {
+        if (try? await LiveStyle.refresh()) == true { changed = true }
+        guard !Task.isCancelled, let self = self else { return }
+        // 正在拼字时先不动
+        if changed, self.rimeContext.userInputKey.isEmpty, self.keyboardContext.toolPanel == nil {
+          changed = false
+          self.applySavedStyle()
+          self.viewWillSetupKeyboard()
+        }
+        try? await Task.sleep(nanoseconds: 1_500_000_000)
+      }
+    }
   }
 
   /// 语音识别的文字上屏
@@ -199,8 +254,8 @@ open class KeyboardInputViewController: UIInputViewController, KeyboardControlle
    要使用的 document proxy，可以是原生的文本输入代理，也可以是 ``textInputProxy``（如果设置为自定义值）。
    */
   override open var textDocumentProxy: UITextDocumentProxy {
-//    textInputProxy ?? mainTextDocumentProxy
-    mainTextDocumentProxy
+    // 边打边译时，打的字进翻译框
+    keyboardContext.translator.isActive ? keyboardContext.translator.buffer : mainTextDocumentProxy
   }
 
   /**
@@ -482,6 +537,8 @@ open class KeyboardInputViewController: UIInputViewController, KeyboardControlle
 //    performAutocomplete()
 //    performTextContextSync()
 //    tryChangeToPreferredKeyboardTypeAfterTextDidChange()
+
+    keyboardContext.translator.hostChanged()
 
     // fix: 输出栏点击右侧x形按钮后, 输入法候选栏内容没有跟随输入栏一同清空
     if !self.textDocumentProxy.hasText {

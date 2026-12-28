@@ -69,7 +69,8 @@ class CandidateWordCell: UICollectionViewCell {
 
     var backgroundConfiguration = UIBackgroundConfiguration.clear()
     if (state.candidateSuggestion?.isAutocomplete ?? false) || state.isSelected || state.isHighlighted {
-      backgroundConfiguration.cornerRadius = 5
+      backgroundConfiguration.cornerRadius = CGFloat(KeyboardStyle.current.candidateRadius ?? 8)
+      backgroundConfiguration.backgroundInsets = NSDirectionalEdgeInsets(top: 4, leading: 3, bottom: 7, trailing: 1)
       backgroundConfiguration.backgroundColor = style?.preferredCandidateBackgroundColor
     }
 

@@ -17,6 +17,14 @@ final class AssistantTest: XCTestCase {
     XCTAssertEqual(HamsterConstants.groupCandidates(listed: [], profile: Data("junk".utf8)), ["group.mykeys.app"])
   }
 
+  func testToolbarItems() {
+    XCTAssertEqual(KeyboardTool.parse(nil), KeyboardTool.standard)
+    XCTAssertFalse(KeyboardTool.standard.contains(.voice))
+    XCTAssertEqual(KeyboardTool.parse([]), [])
+    XCTAssertEqual(KeyboardTool.parse(["voice", "gone", "edit", "voice"]), [.voice, .edit])
+    XCTAssertEqual(KeyboardTool.hidden(from: [.voice, .edit]), [.clipboard, .language, .translate, .script, .settings, .dismiss])
+  }
+
   func testTranslateTarget() {
     XCTAssertEqual(TranslateTarget.auto.resolved(for: "今天开会"), .english)
     XCTAssertEqual(TranslateTarget.auto.resolved(for: "See you"), .chinese)
