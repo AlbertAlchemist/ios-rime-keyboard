@@ -1,0 +1,21 @@
+diff --git a/Sources/Services/NetworkObserverService.swift b/Sources/Services/NetworkObserverService.swift
+index f84590e..3db432e 100644
+--- a/Sources/Services/NetworkObserverService.swift
++++ b/Sources/Services/NetworkObserverService.swift
+@@ -185,7 +185,15 @@ final internal class NetworkObserverService: NetworkObserverAPI, @unchecked Send
+     
+     var isWifiSatisfied: Bool {
+         let path = monitor.currentPath
+-        return path.status == .satisfied && path.usesInterfaceType(.wifi)
++        guard path.status == .satisfied else { return false }
++        if path.usesInterfaceType(.wifi) { return true }
++
++        // A full-tunnel VPN (Loon, Surge, ...) can make the path report only `.other`
++        // while Wi-Fi is still connected underneath, so look at en0 itself.
++        guard path.usesInterfaceType(.other) else { return false }
++        return NetworkIfaceScanner.scan(quiet: true).contains { info in
++            info.name.lowercased() == "en0" && info.interfaceAddresses.v4.first != nil
++        }
+     }
+     
+     var isWiredSatisfied: Bool {

@@ -12,7 +12,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {os: xcode-27, xcode: '27.2'}
           - {os: macos-15-intel, xcode: '26.3'}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 90
@@ -27,7 +26,8 @@ jobs:
           git checkout -q $SIDESTORE && git submodule update -q --init --recursive
           git apply -v ../ci/patches/sidestore-defaults.patch
           git -C Dependencies/SideSign apply -v ../../../ci/patches/sidesign-pr15.patch
-          sed -i '' 's/^MARKETING_VERSION = .*/MARKETING_VERSION = 0.7.0-loginfix.1+a6cb0e7b/' Build.xcconfig
+          git -C Dependencies/minimuxer apply -v ../../../ci/patches/minimuxer-wifi-under-vpn.patch
+          sed -i '' 's/^MARKETING_VERSION = .*/MARKETING_VERSION = 0.7.0-loginfix.2+a6cb0e7b/' Build.xcconfig
           git submodule status; git status --short
       - run: chmod +x ci/ldid && echo "$PWD/ci" >> $GITHUB_PATH
       - name: Build

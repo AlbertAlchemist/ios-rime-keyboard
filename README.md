@@ -2,5 +2,6 @@
 
 - `sidesign-pr15.patch`：上游待合并的 SideStore/SideSign#15（解决 -20970）
 - `sidestore-defaults.patch`：两个默认值，免得登录报 -29004 / 503
+- `minimuxer-wifi-under-vpn.patch`：开着 Loon 这类全局 VPN 时，系统只报告“走 VPN”，原版会误判成没有 Wi-Fi；改成直接看 Wi-Fi 网卡有没有地址
 
 上游合并并发布后，这个分支就没用了。
