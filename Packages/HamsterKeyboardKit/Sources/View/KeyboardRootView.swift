@@ -239,10 +239,37 @@ class KeyboardRootView: NibLessView {
 
   override func setupAppearance() {
     backgroundColor = appearance.backgroundStyle.backgroundColor
+    showBackgroundImage()
     contentMode = .redraw
   }
 
   // MARK: - Layout
+
+  /// 皮肤的背景图，垫在最下面
+  private var backgroundImageViews: [UIView] = []
+
+  private func showBackgroundImage() {
+    backgroundImageViews.forEach { $0.removeFromSuperview() }
+    backgroundImageViews = []
+    guard let background = Skin.current?.background, let image = Skin.current?.backgroundImage(dark: keyboardContext.colorScheme == .dark) else { return }
+    let picture = UIImageView(image: image), cover = UIView()
+    picture.contentMode = .scaleAspectFill
+    picture.clipsToBounds = true
+    picture.alpha = CGFloat(background.opacity ?? 1)
+    let dim = CGFloat(min(max(background.dim ?? 0, -1), 1))
+    cover.backgroundColor = UIColor(white: dim < 0 ? 1 : 0, alpha: abs(dim))
+    backgroundImageViews = [picture, cover]
+    for (index, view) in backgroundImageViews.enumerated() {
+      view.isUserInteractionEnabled = false
+      pin(view)
+      insertSubview(view, at: index)
+    }
+    // 图片比键盘大时不能把键盘撑高
+    for axis in [NSLayoutConstraint.Axis.horizontal, .vertical] {
+      picture.setContentCompressionResistancePriority(.init(1), for: axis)
+      picture.setContentHuggingPriority(.init(1), for: axis)
+    }
+  }
 
   /// 构建视图层次
   override func constructViewHierarchy() {
@@ -348,7 +375,7 @@ class KeyboardRootView: NibLessView {
     }
     view.overrideUserInterfaceStyle = keyboardContext.colorScheme
     // 面板里的文字也不能让 App 的内容透上来
-    if (appearance.backgroundStyle.backgroundColor?.cgColor.alpha ?? 0) <= 0.9 {
+    if (appearance.backgroundStyle.backgroundColor?.cgColor.alpha ?? 0) <= 0.9 || Skin.current?.background?.image != nil {
       view.backgroundColor = .keyboardPlate(dark: keyboardContext.colorScheme == .dark)
       view.layer.cornerRadius = KeyboardStyle.current.radius
       view.layer.cornerCurve = .continuous

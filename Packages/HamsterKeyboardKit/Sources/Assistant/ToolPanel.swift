@@ -83,9 +83,16 @@ extension UIView {
 
 extension UIColor {
   /// 候选栏和面板的不透明底色
-  static func keyboardPlate(dark: Bool) -> UIColor {
-    let style = KeyboardStyle.current
-    return dark
+  static func keyboardPlate(dark: Bool, opaque: Bool = false) -> UIColor {
+    let style = KeyboardStyle.current, skin = Skin.current
+    var color = skin?.color(\.plate, dark: dark) ?? plate(style, dark: dark)
+    // 有背景图时透出来一些
+    if skin?.background?.image != nil, skin?.color(\.plate, dark: dark) == nil { color = color.withAlphaComponent(0.55) }
+    return opaque ? color.withAlphaComponent(1) : color
+  }
+
+  private static func plate(_ style: KeyboardStyle, dark: Bool) -> UIColor {
+    dark
       ? KeyboardStyle.color(style.plateDark) ?? UIColor(white: 0.16, alpha: 1)
       : KeyboardStyle.color(style.plateLight) ?? UIColor(red: 0.89, green: 0.90, blue: 0.92, alpha: 1)
   }
@@ -480,7 +487,7 @@ final class VoicePanelView: UIView {
       circle.backgroundColor = .systemGray
     case .failed(let message, let needsApp):
       title.text = message
-      detail.text = needsApp ? "请打开 App 的「翻译与语音」检查 Key 和麦克风权限" : nil
+      detail.text = needsApp ? "请打开 App 的「翻译与语音」检查语音设置和麦克风权限" : nil
       mainButton.setTitle(needsApp ? "打开 App" : "重说一次", for: .normal)
       circle.backgroundColor = .systemGray
     }

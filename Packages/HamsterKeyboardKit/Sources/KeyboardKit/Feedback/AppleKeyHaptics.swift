@@ -23,6 +23,20 @@ public final class AppleKeyHaptics {
   private var players: [Kind: CHHapticPatternPlayer] = [:]
   private var failure: String?
   private let fallback = UIImpactFeedbackGenerator(style: .light)
+  /// 皮肤调的强弱
+  private var strength: Float = 1
+  /// 皮肤自己配的震动，nil 用苹果键盘的模板
+  private var sharpness: Float?
+
+  public func tune(strength: Double?, sharpness: Double?) {
+    queue.async {
+      self.strength = Float(min(max(strength ?? 1, 0), 1))
+      let sharpness = sharpness.map { Float(min(max($0, 0), 1)) }
+      guard self.sharpness != sharpness else { return }
+      self.sharpness = sharpness
+      self.release()
+    }
+  }
 
   /// 现在用的是哪一种，给人看
   public var status: String {
@@ -39,7 +53,7 @@ public final class AppleKeyHaptics {
       if self.start(), let player = self.players[kind] {
         do {
           // 苹果的强度在 0.9 到 1 之间轻微浮动，不是每下都一样
-          let intensity = CHHapticDynamicParameter(parameterID: .hapticIntensityControl, value: .random(in: 0.9 ... 1), relativeTime: 0)
+          let intensity = CHHapticDynamicParameter(parameterID: .hapticIntensityControl, value: .random(in: 0.9 ... 1) * self.strength, relativeTime: 0)
           try player.sendParameters([intensity], atTime: CHHapticTimeImmediate)
           try player.start(atTime: CHHapticTimeImmediate)
           return
@@ -48,7 +62,8 @@ public final class AppleKeyHaptics {
           self.release()
         }
       }
-      DispatchQueue.main.async { self.fallback.impactOccurred() }
+      let strength = CGFloat(self.strength)
+      DispatchQueue.main.async { self.fallback.impactOccurred(intensity: strength) }
     }
   }
 
@@ -68,7 +83,7 @@ public final class AppleKeyHaptics {
         engine.isAutoShutdownEnabled = true
         engine.resetHandler = { [weak self] in self?.queue.async { self?.release() } }
         for kind in [Kind.text, .other] {
-          guard let pattern = Self.pattern(kind) else { return fail("没有找到模板") }
+          guard let pattern = sharpness.flatMap({ Self.pattern(sharpness: $0) }) ?? Self.pattern(kind) else { return fail("没有找到模板") }
           players[kind] = try engine.makePlayer(with: pattern)
         }
         self.engine = engine
@@ -90,6 +105,13 @@ public final class AppleKeyHaptics {
   public func retry() {
     queue.async { self.failure = nil }
     prepare()
+  }
+
+  private static func pattern(sharpness: Float) -> CHHapticPattern? {
+    try? CHHapticPattern(events: [CHHapticEvent(eventType: .hapticTransient, parameters: [
+      CHHapticEventParameter(parameterID: .hapticIntensity, value: 1),
+      CHHapticEventParameter(parameterID: .hapticSharpness, value: sharpness),
+    ], relativeTime: 0)], parameters: [])
   }
 
   private static func pattern(_ kind: Kind) -> CHHapticPattern? {

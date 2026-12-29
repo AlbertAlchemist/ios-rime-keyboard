@@ -2,7 +2,7 @@
 //  KeyboardPreviewViewController.swift
 //
 //  只在调试版里有：把键盘直接放进 App 里显示，给云端自动截图用。
-//  启动参数 -preview keys|typing|commit|expand|busy|numbers|more|edit|clipboard|translate|voice|emoji|assistant|toolbar|custom|custom-more|live|live-send|live-style|debug|correction|typo|area|mcp|language|language-on|language-off
+//  启动参数 -preview keys|typing|commit|expand|busy|numbers|more|edit|clipboard|translate|voice|emoji|assistant|toolbar|custom|custom-more|live|live-send|live-style|debug|correction|typo|area|mcp|language|language-on|language-off|all-tools
 //
 
 #if DEBUG
@@ -11,6 +11,7 @@ import HamsterKit
 import UIKit
 
 public final class KeyboardPreviewViewController: UIViewController {
+  private static let pages = ["assistant", "toolbar", "debug", "correction", "mcp", "language", "language-on", "language-off", "font", "skin", "skin-editor"]
   private let name: String
   private let textView = UITextView()
   private lazy var keyboard = PreviewKeyboard(textView: textView)
@@ -20,7 +21,8 @@ public final class KeyboardPreviewViewController: UIViewController {
     LiveStyle.saved = nil
     LiveStyle.isEnabled = name == "live-style"
     LiveStyle.address = "127.0.0.1"
-    AssistantSettings.toolbarItems = name.hasPrefix("custom") ? [.script, .voice, .translate, .clipboard, .dismiss] : KeyboardTool.standard
+    Self.prepareAppearance()
+    AssistantSettings.toolbarItems = name == "all-tools" ? KeyboardTool.allCases : name.hasPrefix("custom") ? [.script, .voice, .translate, .clipboard, .dismiss] : KeyboardTool.standard
     if name == "mcp" {
       // 自动测试要拿令牌连进来。只在调试版里有
       AssistantSettings.mcpEnabled = true
@@ -30,14 +32,33 @@ public final class KeyboardPreviewViewController: UIViewController {
     super.init(nibName: nil, bundle: nil)
   }
 
+  /// 启动参数 -skin 名字、-font 编号。样本皮肤「晚霞」当场画一张背景
+  private static func prepareAppearance() {
+    let options = UserDefaults.standard
+    if options.string(forKey: "skin") == "晚霞" {
+      let size = CGSize(width: 1200, height: 900)
+      let picture = UIGraphicsImageRenderer(size: size).image { context in
+        let colors = [UIColor(red: 0.16, green: 0.2, blue: 0.45, alpha: 1), UIColor(red: 0.93, green: 0.5, blue: 0.45, alpha: 1), UIColor(red: 1, green: 0.82, blue: 0.55, alpha: 1)].map(\.cgColor)
+        let gradient = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: colors as CFArray, locations: [0, 0.6, 1])!
+        context.cgContext.drawLinearGradient(gradient, start: .zero, end: CGPoint(x: 0, y: size.height), options: [])
+        UIColor(red: 1, green: 0.93, blue: 0.75, alpha: 1).setFill()
+        context.cgContext.fillEllipse(in: CGRect(x: 760, y: 420, width: 220, height: 220))
+      }
+      try? SkinStarter.save(picture, as: "晚霞")
+    }
+    SkinStore.current = options.string(forKey: "skin")
+    KeyboardFonts.selected = options.string(forKey: "font")
+    KeyFont.shared.start()
+  }
+
   @available(*, unavailable)
   required init?(coder: NSCoder) { fatalError() }
 
   override public func viewDidLoad() {
     super.viewDidLoad()
     view.backgroundColor = .systemBackground
-    if ["assistant", "toolbar", "debug", "correction", "mcp", "language", "language-on", "language-off"].contains(name) {
-      let page = UINavigationController(rootViewController: name == "toolbar" ? ToolbarItemsViewController() : name == "debug" ? LiveStyleViewController() : name == "correction" ? KeyCorrectionViewController() : name == "mcp" ? MCPViewController() : name.hasPrefix("language") ? LanguageModelViewController() : AssistantSettingsViewController())
+    if Self.pages.contains(name) {
+      let page = UINavigationController(rootViewController: name == "font" ? FontViewController() : name == "skin" ? SkinViewController() : name == "skin-editor" ? SkinEditorViewController(id: SkinStore.current ?? "") : name == "toolbar" ? ToolbarItemsViewController() : name == "debug" ? LiveStyleViewController() : name == "correction" ? KeyCorrectionViewController() : name == "mcp" ? MCPViewController() : name.hasPrefix("language") ? LanguageModelViewController() : AssistantSettingsViewController())
       addChild(page)
       page.view.frame = view.bounds
       view.addSubview(page.view)
@@ -86,7 +107,7 @@ public final class KeyboardPreviewViewController: UIViewController {
 
   override public func viewDidAppear(_ animated: Bool) {
     super.viewDidAppear(animated)
-    guard !["assistant", "toolbar", "debug", "correction", "mcp", "language", "language-on", "language-off"].contains(name) else { return }
+    guard !Self.pages.contains(name) else { return }
     textView.becomeFirstResponder()
     DispatchQueue.main.asyncAfter(deadline: .now() + 4) { [weak self] in self?.act() }
   }

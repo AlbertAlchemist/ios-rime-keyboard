@@ -301,8 +301,7 @@ public class KeyboardContext: ObservableObject {
 //      let data = try Data(contentsOf: FileManager.appGroupUserDataDirectoryURL.appendingPathComponent("/build/hamster.json"))
 //      self.hamsterConfiguration = try ZippyJSONDecoder().decode(HamsterConfiguration.self, from: data)
       // plist 格式大约 28.48 ms/ 27.59 ms
-      let data = try Data(contentsOf: FileManager.appGroupUserDataDirectoryURL.appendingPathComponent("/build/hamster.plist"))
-      self.hamsterConfiguration = try PropertyListDecoder().decode(HamsterConfiguration.self, from: data)
+      self.hamsterConfiguration = try Self.loadConfiguration()
     } catch {
       Logger.statistics.error("load build/hamster.yaml error: \(error.localizedDescription)")
     }
@@ -315,6 +314,11 @@ public class KeyboardContext: ObservableObject {
     }
 
     sync(with: controller)
+  }
+
+  static func loadConfiguration() throws -> HamsterConfiguration {
+    let data = try Data(contentsOf: FileManager.appGroupUserDataDirectoryURL.appendingPathComponent("/build/hamster.plist"))
+    return try PropertyListDecoder().decode(HamsterConfiguration.self, from: data)
   }
 
   var handleInputModeBuilder: ((_ from: UIView, _ with: UIEvent) -> Void)?

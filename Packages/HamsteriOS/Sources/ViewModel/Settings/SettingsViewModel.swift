@@ -139,6 +139,24 @@ public class SettingsViewModel: ObservableObject {
           }
         ),
       ]),
+      SettingSectionModel(title: "外观", items: [
+        .init(
+          icon: UIImage(systemName: "photo.on.rectangle.angled")!,
+          text: "皮肤",
+          accessoryType: .disclosureIndicator,
+          navigationAction: { [unowned self] in
+            self.mainViewModel.subViewSubject.send(.skin)
+          }
+        ),
+        .init(
+          icon: UIImage(systemName: "f.cursive")!,
+          text: "按键字体",
+          accessoryType: .disclosureIndicator,
+          navigationAction: { [unowned self] in
+            self.mainViewModel.subViewSubject.send(.font)
+          }
+        ),
+      ]),
       SettingSectionModel(title: "键盘相关", items: [
         .init(
           icon: UIImage(systemName: "square.grid.2x2")!,

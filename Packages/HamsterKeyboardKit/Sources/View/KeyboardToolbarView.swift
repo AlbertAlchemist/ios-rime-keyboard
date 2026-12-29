@@ -29,6 +29,10 @@ class KeyboardToolbarView: NibLessView {
 
   // MARK: - 常用功能按钮
 
+  private var iconSize: CGFloat { CGFloat(KeyboardStyle.current.toolbarIconSize ?? 15) }
+  /// 每个按钮占的宽度，放不下时一起变窄
+  private static let buttonWidth: CGFloat = 45
+
   /// 没有直接显示的功能收在「更多」里
   private lazy var moreButton = makeButton(symbol: "square.grid.2x2", label: "更多") { [weak self] in self?.toggle(.more) }
 
@@ -146,15 +150,16 @@ class KeyboardToolbarView: NibLessView {
       plate.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -3),
       commonFunctionBar.topAnchor.constraint(equalTo: topAnchor),
       commonFunctionBar.bottomAnchor.constraint(equalTo: bottomAnchor),
-      commonFunctionBar.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 4),
-      commonFunctionBar.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -4),
+      // 靠右排，左边空着
+      commonFunctionBar.leadingAnchor.constraint(greaterThanOrEqualTo: leadingAnchor, constant: 4),
+      commonFunctionBar.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -2),
     ])
   }
 
   override func setupAppearance() {
     self.style = appearance.candidateBarStyle
     // 配色自带不透明底色时就不用底板
-    plate.isHidden = (appearance.backgroundStyle.backgroundColor?.cgColor.alpha ?? 0) > 0.9
+    plate.isHidden = (appearance.backgroundStyle.backgroundColor?.cgColor.alpha ?? 0) > 0.9 && Skin.current?.background?.image == nil && Skin.current?.color(\.plate, dark: keyboardContext.colorScheme == .dark) == nil
     plate.backgroundColor = .keyboardPlate(dark: keyboardContext.colorScheme == .dark)
     updateButtons()
   }
@@ -162,9 +167,14 @@ class KeyboardToolbarView: NibLessView {
   private func makeButton(symbol: String? = nil, fallback: String = "", label: String, action: @escaping () -> Void) -> UIButton {
     let button = UIButton(type: .system)
     if let symbol = symbol {
-      let configuration = UIImage.SymbolConfiguration(pointSize: CGFloat(KeyboardStyle.current.toolbarIconSize ?? 17), weight: .light)
+      // 这两个图标本身偏高，收一点才和别的一样大
+      let isTall = [KeyboardTool.clipboard.symbol, KeyboardTool.edit.symbol].contains(symbol)
+      let configuration = UIImage.SymbolConfiguration(pointSize: isTall ? iconSize * 0.87 : iconSize, weight: .light)
       button.setImage(UIImage(systemName: symbol, withConfiguration: configuration) ?? UIImage(systemName: fallback, withConfiguration: configuration), for: .normal)
     }
+    let width = button.widthAnchor.constraint(equalToConstant: Self.buttonWidth)
+    width.priority = .defaultHigh
+    width.isActive = true
     button.accessibilityLabel = label
     button.addAction(UIAction { _ in action() }, for: .touchUpInside)
     return button
@@ -198,7 +208,7 @@ class KeyboardToolbarView: NibLessView {
   private func show(_ text: String, on button: UIButton?, color: UIColor) {
     guard let button = button else { return }
     UIView.performWithoutAnimation {
-      button.setAttributedTitle(NSAttributedString(string: text, attributes: [.font: UIFont.systemFont(ofSize: 17), .foregroundColor: color]), for: .normal)
+      button.setAttributedTitle(NSAttributedString(string: text, attributes: [.font: UIFont.systemFont(ofSize: iconSize), .foregroundColor: color]), for: .normal)
       button.layoutIfNeeded()
     }
     button.accessibilityValue = text
@@ -229,7 +239,7 @@ class KeyboardToolbarView: NibLessView {
         guard let self = self, content != nil || self.handwritingBar.superview != nil else { return }
         if self.handwritingBar.superview == nil { self.pin(self.handwritingBar) }
         self.handwritingBar.show(content)
-        self.handwritingBar.backgroundColor = .keyboardPlate(dark: self.keyboardContext.colorScheme == .dark)
+        self.handwritingBar.backgroundColor = .keyboardPlate(dark: self.keyboardContext.colorScheme == .dark, opaque: true)
         self.bringSubviewToFront(self.handwritingBar)
       }
       .store(in: &subscriptions)

@@ -94,4 +94,32 @@ final class UpdateTest: XCTestCase {
     // 没列出模型时不乱动
     XCTAssertNil(ModelUpdate.next(current: "mt-1", free: ["mt-2"], known: known, available: []))
   }
+
+  func testRecommendedModels() async throws {
+    let old = Dictionary(uniqueKeysWithValues: TranslateEngine.paid.map { ($0, AssistantSettings.translateModel(for: $0)) })
+    let known = AssistantSettings.knownRecommendedModels
+    defer {
+      old.forEach { AssistantSettings.setTranslateModel($1, for: $0) }
+      AssistantSettings.knownRecommendedModels = known
+    }
+    TranslateEngine.paid.forEach { AssistantSettings.setTranslateModel($0.defaultModel, for: $0) }
+    AssistantSettings.setTranslateModel("my-pick", for: .claude)
+    let list = ["openai": "gpt-9", "claude": "haiku-9", "gemini": "flash-9", "deepseek": "deep-9", "siliconflow": "paid"]
+    var tried: [String] = []
+    // OpenAI 能用；Claude 是自己选的；Gemini 没填 Key；DeepSeek 试用不过
+    let notes = await ModelUpdate.follow(list, hasKey: { $0 != .gemini }, works: { tried.append($0.translateModel); return $0.engine == .openai })
+    XCTAssertEqual(tried, ["gpt-9", "deep-9"])
+    XCTAssertEqual(notes.count, 2)
+    XCTAssertEqual(TranslateEngine.paid.map { AssistantSettings.translateModel(for: $0) }, ["gpt-9", "my-pick", "gemini-2.5-flash-lite", "deepseek-flash"])
+    // 推荐过的都记着，下次还能接着换
+    _ = await ModelUpdate.follow(["openai": "gpt-10"], hasKey: { _ in true }, works: { _ in true })
+    XCTAssertEqual(AssistantSettings.translateModel(for: .openai), "gpt-10")
+  }
+
+  func testModelListKeepsOldFormat() throws {
+    let old = try JSONDecoder().decode(FreeModels.self, from: Data(#"{"translate":["a"],"speech":["b"],"checked":"2026-12-29"}"#.utf8))
+    XCTAssertNil(old.recommended)
+    let new = try JSONDecoder().decode(FreeModels.self, from: Data(#"{"translate":["a"],"speech":["b"],"recommended":{"openai":"c"}}"#.utf8))
+    XCTAssertEqual(new.recommended, ["openai": "c"])
+  }
 }

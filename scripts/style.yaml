@@ -6,7 +6,7 @@ style:
   plateLight: "#E3E6EB"      # 候选栏底板，浅色
   plateDark: "#292929"       # 候选栏底板，深色
   plateRadius: 10            # 底板圆角
-  toolbarIconSize: 17        # 工具栏图标大小
+  toolbarIconSize: 15        # 工具栏图标大小
   candidateRadius: 8         # 首选词白块的圆角
   translateHeight: 46        # 翻译框高度
   translateDelay: 0.45       # 停下几秒后开始翻译

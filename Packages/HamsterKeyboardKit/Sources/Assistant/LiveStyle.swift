@@ -10,7 +10,7 @@ import UIKit
 import Yams
 
 /// 配置文件里没有的外观细节
-public struct KeyboardStyle: Decodable, Equatable {
+public struct KeyboardStyle: Codable, Equatable {
   public var plateLight: String?
   public var plateDark: String?
   public var plateRadius: Double?
@@ -27,8 +27,18 @@ public struct KeyboardStyle: Decodable, Equatable {
   var radius: CGFloat { CGFloat(plateRadius ?? 10) }
 
   static func color(_ hex: String?) -> UIColor? {
-    guard let hex = hex, hex.count == 7, hex.hasPrefix("#"), let value = Int(hex.dropFirst(), radix: 16) else { return nil }
-    return UIColor(red: CGFloat(value >> 16 & 255) / 255, green: CGFloat(value >> 8 & 255) / 255, blue: CGFloat(value & 255) / 255, alpha: 1)
+    guard let hex = hex, hex.count == 7 || hex.count == 9, hex.hasPrefix("#"), var value = Int(hex.dropFirst(), radix: 16) else { return nil }
+    if hex.count == 7 { value = value << 8 | 255 }
+    return UIColor(red: CGFloat(value >> 24 & 255) / 255, green: CGFloat(value >> 16 & 255) / 255, blue: CGFloat(value >> 8 & 255) / 255, alpha: CGFloat(value & 255) / 255)
+  }
+
+  /// 没写的用 other 的
+  func filled(with other: KeyboardStyle?) -> KeyboardStyle {
+    func values(_ style: KeyboardStyle?) -> [String: Any] {
+      (try? JSONSerialization.jsonObject(with: JSONEncoder().encode(style))) as? [String: Any] ?? [:]
+    }
+    let all = values(other).merging(values(self)) { _, own in own }
+    return (try? JSONDecoder().decode(KeyboardStyle.self, from: JSONSerialization.data(withJSONObject: all))) ?? self
   }
 }
 
@@ -74,16 +84,16 @@ public enum LiveStyle {
     return (file.style ?? KeyboardStyle(), HamsterConfiguration(toolbar: file.toolbar, keyboard: file.keyboard, swipe: file.swipe, keyboards: file.keyboards))
   }
 
-  /// 把样式叠在手机上的配置上。读不懂的文件整份不用
-  static func apply(_ text: String?, to base: HamsterConfiguration?) -> HamsterConfiguration? {
-    guard let text = text, let (style, patch) = try? parse(text) else {
-      KeyboardStyle.current = KeyboardStyle()
-      AssistantClient.promptTemplate = nil
-      return base
+  /// 手机上的配置 → 皮肤 → 样式，后面的盖过前面的。读不懂的文件整份不用
+  static func apply(_ text: String?, to base: HamsterConfiguration?, skin: Skin? = nil) -> HamsterConfiguration? {
+    let saved = text.flatMap { try? parse($0) }
+    KeyboardStyle.current = (saved?.style ?? KeyboardStyle()).filled(with: skin?.style)
+    AssistantClient.promptTemplate = KeyboardStyle.current.translatePrompt
+    var result = base
+    for patch in [skin?.patch, saved?.configuration].compactMap({ $0 }) {
+      result = (try? result?.merge(with: patch, uniquingKeysWith: { _, new in new })) ?? result
     }
-    KeyboardStyle.current = style
-    AssistantClient.promptTemplate = style.translatePrompt
-    return (try? base?.merge(with: patch, uniquingKeysWith: { _, new in new })) ?? base
+    return result
   }
 
   /// 检查并保存，读不懂就报错

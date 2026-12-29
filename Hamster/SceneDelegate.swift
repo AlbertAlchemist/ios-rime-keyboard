@@ -14,6 +14,7 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate, UISceneDelegate {
 
   func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options connectionOptions: UIScene.ConnectionOptions) {
     guard let windowScene = (scene as? UIWindowScene) else { return }
+    KeyFont.shared.start()
 
     #if DEBUG
     if let name = UserDefaults.standard.string(forKey: "preview") {

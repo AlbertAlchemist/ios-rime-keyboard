@@ -46,6 +46,7 @@ open class KeyboardInputViewController: UIInputViewController, KeyboardControlle
     setupCombineRIMEInput()
     setupTranslator()
     observeHost()
+    observeAppearance()
   }
 
   /// 键盘还开着就切走 App 时，也要在被挂起前关掉引擎
@@ -141,11 +142,52 @@ open class KeyboardInputViewController: UIInputViewController, KeyboardControlle
   private var lastInputDate = Date.distantPast
   private var styleTask: Task<Void, Never>?
 
-  private func applySavedStyle() {
+  func applySavedStyle() {
     if baseConfiguration == nil { baseConfiguration = keyboardContext.hamsterConfiguration }
-    keyboardContext.hamsterConfiguration = LiveStyle.apply(LiveStyle.saved, to: baseConfiguration)
+    SkinStore.activate()
+    keyboardContext.hamsterConfiguration = LiveStyle.apply(LiveStyle.saved, to: baseConfiguration, skin: Skin.current)
+    applyFeedback()
+    prepareFont()
     keyboardContext.translator.delay = min(max(KeyboardStyle.current.translateDelay ?? 0.45, 0.1), 3)
     (keyboardAppearance as? StandardKeyboardAppearance)?.clearColorCache()
+  }
+
+  /// App 里改了外观，正开着就马上换上
+  private func observeAppearance() {
+    AppearanceSignal.listen()
+    NotificationCenter.default.publisher(for: AppearanceSignal.received)
+      .sink { [weak self] _ in
+        guard let self = self else { return }
+        self.baseConfiguration = (try? KeyboardContext.loadConfiguration()) ?? self.baseConfiguration
+        guard self.viewIfLoaded?.window != nil else { return }
+        self.redraw()
+      }
+      .store(in: &cancellables)
+  }
+
+  private func redraw() {
+    // 正在拼字时先不动，下次弹出时会换上
+    guard rimeContext.userInputKey.isEmpty, keyboardContext.toolPanel == nil else { return }
+    applySavedStyle()
+    viewWillSetupKeyboard()
+  }
+
+  /// 苹果的可下载字体，每个进程第一次用都要请系统备好
+  private func prepareFont() {
+    let id = KeyboardFonts.active
+    guard KeyboardFonts.needsDownload(id) else { return }
+    KeyboardFonts.prepare(id, download: false) { [weak self] isReady in
+      guard isReady, let self = self, self.viewIfLoaded?.window != nil else { return }
+      self.redraw()
+    }
+  }
+
+  private func applyFeedback() {
+    let new = makeFeedbackSettings()
+    keyboardFeedbackSettings.audioConfiguration = new.audioConfiguration
+    keyboardFeedbackSettings.hapticConfiguration = new.hapticConfiguration
+    let haptics = Skin.current?.haptics
+    AppleKeyHaptics.shared.tune(strength: haptics?.intensity, sharpness: haptics?.style == "custom" ? haptics?.sharpness ?? 0.5 : nil)
   }
 
   /// 键盘显示着的时候隔一会儿看一次，样式变了就重画
@@ -395,12 +437,15 @@ open class KeyboardInputViewController: UIInputViewController, KeyboardControlle
 
    该属性用作键盘反馈（如音频和触觉反馈）的全局配置。
    */
-  public lazy var keyboardFeedbackSettings: KeyboardFeedbackSettings = {
-    let enableAudio = keyboardContext.hamsterConfiguration?.keyboard?.enableKeySounds ?? false
-    let enableHaptic = keyboardContext.hamsterConfiguration?.keyboard?.enableHapticFeedback ?? false
+  public lazy var keyboardFeedbackSettings: KeyboardFeedbackSettings = makeFeedbackSettings()
+
+  private func makeFeedbackSettings() -> KeyboardFeedbackSettings {
+    let skin = Skin.current?.haptics?.feedback
+    let enableAudio = Skin.current?.sound ?? keyboardContext.hamsterConfiguration?.keyboard?.enableKeySounds ?? false
+    let enableHaptic = skin.map { $0 != .none } ?? keyboardContext.hamsterConfiguration?.keyboard?.enableHapticFeedback ?? false
     let hapticFeedbackIntensity = keyboardContext.hamsterConfiguration?.keyboard?.hapticFeedbackIntensity ?? 2
-    let isApple = AssistantSettings.usesAppleHaptics
-    let hapticFeedback: HapticFeedback = isApple ? .appleKey : HapticIntensity(rawValue: hapticFeedbackIntensity)?.hapticFeedback() ?? .mediumImpact
+    let isApple = skin.map { $0 == .appleKey } ?? AssistantSettings.usesAppleHaptics
+    let hapticFeedback: HapticFeedback = isApple ? .appleKey : skin ?? HapticIntensity(rawValue: hapticFeedbackIntensity)?.hapticFeedback() ?? .mediumImpact
     return KeyboardFeedbackSettings(
       audioConfiguration: enableAudio ? .enabled : .noFeedback,
       hapticConfiguration: enableHaptic ? .init(
@@ -411,7 +456,7 @@ open class KeyboardInputViewController: UIInputViewController, KeyboardControlle
         repeat: isApple ? .appleOther : .selectionChanged
       ) : .noFeedback
     )
-  }()
+  }
 
   /**
    The default, observable keyboard text context.

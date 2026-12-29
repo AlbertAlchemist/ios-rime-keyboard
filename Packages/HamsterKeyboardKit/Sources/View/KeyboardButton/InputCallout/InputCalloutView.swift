@@ -5,6 +5,7 @@
 //  Created by morse on 2023/8/17.
 //
 
+import HamsterKit
 import UIKit
 
 public class InputCalloutView: ShapeView {
@@ -151,6 +152,6 @@ public class InputCalloutView: ShapeView {
     backgroundColor = calloutStyle.backgroundColor
 
     label.textColor = calloutStyle.textColor
-    label.font = style.font.font
+    label.font = KeyboardFonts.font(like: style.font.font)
   }
 }

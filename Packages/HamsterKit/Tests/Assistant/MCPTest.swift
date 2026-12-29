@@ -53,6 +53,24 @@ final class MCPTest: XCTestCase {
     XCTAssertNotNil(broken)
   }
 
+  func testImagesAndChangeNotices() async throws {
+    let endpoint = MCPEndpoint(tools: [MCPTool("draw", "画图", content: { _ in [.image(Data([1, 2, 3])), .text("好了")] })])
+    let reply = await endpoint.handle(Data(#"{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"draw"}}"#.utf8))
+    let message = try XCTUnwrap(JSONSerialization.jsonObject(with: XCTUnwrap(reply)) as? [String: Any])
+    let content = try XCTUnwrap((message["result"] as? [String: Any])?["content"] as? [[String: String]])
+    XCTAssertEqual(content, [["type": "image", "data": "AQID", "mimeType": "image/png"], ["type": "text", "text": "好了"]])
+
+    var changed: [String] = []
+    let files = MCPFiles(roots: ["rime": folder.appendingPathComponent("rime")], backup: folder.appendingPathComponent("backup"), allowsPersonalData: { false }, onChange: { changed.append($0) }).tools
+    func run(_ name: String, _ arguments: [String: Any]) async throws { _ = try await files.first { $0.name == name }!.run(arguments) }
+    try await run("read_file", ["path": "rime/a.yaml"])
+    XCTAssertEqual(changed, [])
+    try await run("write_file", ["path": "rime/b.yaml", "content": "1"])
+    try await run("move_file", ["from": "rime/b.yaml", "to": "rime/c.yaml"])
+    try await run("delete_file", ["path": "rime/c.yaml"])
+    XCTAssertEqual(changed, ["rime/b.yaml", "rime/b.yaml", "rime/c.yaml", "rime/c.yaml"])
+  }
+
   func testFiles() async throws {
     let first = try await call("read_file", ["path": "rime/a.yaml", "offset": 2])
     XCTAssertTrue(first.text.hasSuffix("第二行"))

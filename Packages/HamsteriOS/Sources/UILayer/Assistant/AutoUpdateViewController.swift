@@ -39,10 +39,10 @@ struct AutoUpdateView: View {
         Text("只换官方的词库和方案文件。打字记录、自定义短语、自己加的词库和设置都不动。换完会试打一次，打不出字就自动退回旧版。")
       }
       Section {
-        Toggle("免费的翻译和语音模型", isOn: $models)
+        Toggle("翻译和语音模型", isOn: $models)
           .onChange(of: models) { AssistantSettings.updatesModels = $0 }
       } footer: {
-        Text("只用于硅基流动，只在免费名单里换，试用成功才换。自己另选的模型只要还能用就不动。")
+        Text("硅基流动只在免费名单里换；其他几家换成最便宜里最新的。都是试用成功才换，自己另选的模型只要还能用就不动。")
       }
       Section {
         Button(updater.isRunning ? "检查中…" : "现在检查") { Task { await updater.run() } }

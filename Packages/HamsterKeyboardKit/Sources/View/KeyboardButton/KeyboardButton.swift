@@ -252,7 +252,9 @@ public class KeyboardButton: UIControl {
       let bounds = oldBounds.inset(by: insets)
       buttonContentView.frame = bounds
       // Logger.statistics.debug("button content row: \(self.row), column: \(self.column), frame: \(bounds.width) \(bounds.height)")
-      if let cornerRadius = normalButtonStyle.cornerRadius {
+      if let radius = normalButtonStyle.cornerRadius {
+        // 圆角超过一半，边框和阴影会画出多余的线
+        let cornerRadius = min(radius, min(bounds.width, bounds.height) / 2)
         buttonContentView.layer.cornerRadius = cornerRadius
         if enableButtonUnderBorder {
           buttonContentView.layer.addSublayer(underShadowShape)

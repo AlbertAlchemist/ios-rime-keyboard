@@ -31,6 +31,8 @@ print(json.dumps({'全部免费': free, **result}, ensure_ascii=False, indent=1)
 if not all(result.values()):
     sys.exit('没有认出免费模型，models.json 不改')
 result['checked'] = datetime.date.today().isoformat()
+# 收费几家的推荐由 recommended-models.py 管，这里原样留着
+with open('models.json', encoding='utf-8') as f: models = json.load(f)
 with open('models.json', 'w', encoding='utf-8', newline='\n') as f:
-    json.dump(result, f, ensure_ascii=False, indent=2)
+    json.dump({**models, **result}, f, ensure_ascii=False, indent=2)
     f.write('\n')

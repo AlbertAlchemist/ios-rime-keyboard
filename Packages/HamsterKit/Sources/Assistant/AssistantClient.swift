@@ -1,7 +1,7 @@
 //
 //  AssistantClient.swift
 //
-//  翻译与语音识别请求（硅基流动，或任何兼容 OpenAI 格式的服务）。
+//  翻译与语音识别请求。默认是硅基流动，或任何兼容 OpenAI 格式的服务；翻译还可以换成别家，见 TranslateEngine。
 //
 
 import Foundation
@@ -39,6 +39,12 @@ public extension String {
     return han > 0
   }
 
+  /// 原文是哪种语言，只分中英日，本地翻译要用
+  var sourceLanguage: TranslateTarget {
+    if isMostlyChinese { return .chinese }
+    return unicodeScalars.contains { (0x3040 ... 0x30FF).contains($0.value) } ? .japanese : .english
+  }
+
   /// 简体转繁体
   var traditionalChinese: String {
     applyingTransform(StringTransform("Hans-Hant"), reverse: false) ?? self
@@ -51,6 +57,9 @@ public enum AssistantError: LocalizedError {
   case badURL
   case server(Int, String)
   case empty
+  case refused
+  case noLocalPack
+  case noLocalSupport
 
   public var errorDescription: String? {
     switch self {
@@ -62,6 +71,9 @@ public enum AssistantError: LocalizedError {
     case .server(429, _): return "请求太频繁，稍后再试"
     case .server(let code, let message): return "服务出错 \(code) \(message)"
     case .empty: return "服务没有返回内容"
+    case .refused: return "服务商拒绝翻译这段话"
+    case .noLocalPack: return "还没下载离线语言包，去 App 里点一下下载"
+    case .noLocalSupport: return "这个系统不能本地翻译，去 App 里换一个翻译服务"
     }
   }
 }
@@ -71,6 +83,8 @@ public struct AssistantClient {
   public var apiKey: String
   public var translateModel: String
   public var speechModel: String
+  /// 翻译请求按哪家的格式写
+  public private(set) var engine = TranslateEngine.siliconflow
   var session: URLSession = .shared
 
   public init(
@@ -83,6 +97,16 @@ public struct AssistantClient {
     self.apiKey = apiKey
     self.translateModel = translateModel
     self.speechModel = speechModel
+  }
+
+  /// 翻译用的，地址、Key 和模型都是这一家的
+  public init(engine: TranslateEngine, apiKey: String? = nil, translateModel: String? = nil) {
+    self.init(
+      baseURL: engine.baseURL ?? AssistantSettings.baseURL,
+      apiKey: apiKey ?? AssistantSettings.apiKey(for: engine),
+      translateModel: translateModel ?? AssistantSettings.translateModel(for: engine)
+    )
+    self.engine = engine
   }
 
   // MARK: - 翻译
@@ -102,19 +126,48 @@ public struct AssistantClient {
     return "Translate the following segment into \(name), without additional explanation.\n\n\(text)"
   }
 
-  public func translateRequest(_ text: String, to target: TranslateTarget) throws -> URLRequest {
-    var request = try makeRequest("chat/completions")
-    request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-    request.httpBody = try JSONSerialization.data(withJSONObject: [
+  /// quick：关掉或压低思考，译得快。各家写法不同，有的模型不认
+  public func translateRequest(_ text: String, to target: TranslateTarget, quick: Bool = true) throws -> URLRequest {
+    var body: [String: Any] = [
       "model": translateModel,
       "messages": [["role": "user", "content": Self.translatePrompt(text, to: target)]],
-      "temperature": 0.3,
-      "stream": false,
-    ])
+    ]
+    switch engine {
+    case .local, .siliconflow:
+      body["temperature"] = 0.3
+      body["stream"] = false
+    case .openai:
+      if quick { body["reasoning_effort"] = "none" }
+    case .gemini:
+      // 3 以后的不能关，只能压低
+      if quick { body["reasoning_effort"] = translateModel.hasPrefix("gemini-2.5") ? "none" : "low" }
+    case .deepseek:
+      if quick { body["thinking"] = ["type": "disabled"] }
+    case .claude:
+      body["max_tokens"] = 4096
+      if quick {
+        body["thinking"] = ["type": "disabled"]
+        body["output_config"] = ["effort": "low"]
+      }
+    }
+    var request = try makeRequest(engine == .claude ? "messages" : "chat/completions")
+    request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+    request.httpBody = try JSONSerialization.data(withJSONObject: body)
     return request
   }
 
   public func translate(_ text: String, to target: TranslateTarget) async throws -> String {
+    let data: Data
+    do {
+      data = try await send(translateRequest(text, to: target))
+    } catch AssistantError.server(400, _) where engine != .siliconflow {
+      // 自己选的模型可能不认关思考的参数，去掉再试一次
+      data = try await send(translateRequest(text, to: target, quick: false))
+    }
+    return try Self.nonEmpty(engine == .claude ? Self.claudeText(data) : Self.openAIText(data))
+  }
+
+  private static func openAIText(_ data: Data) throws -> String {
     struct Reply: Decodable {
       struct Choice: Decodable {
         struct Message: Decodable { var content: String? }
@@ -122,9 +175,18 @@ public struct AssistantClient {
       }
       var choices: [Choice]
     }
-    let data = try await send(translateRequest(text, to: target))
-    let content = try JSONDecoder().decode(Reply.self, from: data).choices.first?.message.content ?? ""
-    return try Self.nonEmpty(content)
+    return try JSONDecoder().decode(Reply.self, from: data).choices.first?.message.content ?? ""
+  }
+
+  private static func claudeText(_ data: Data) throws -> String {
+    struct Reply: Decodable {
+      struct Block: Decodable { var type: String; var text: String? }
+      var content: [Block]
+      var stop_reason: String?
+    }
+    let reply = try JSONDecoder().decode(Reply.self, from: data)
+    guard reply.stop_reason != "refusal" else { throw AssistantError.refused }
+    return reply.content.filter { $0.type == "text" }.compactMap(\.text).joined()
   }
 
   // MARK: - 语音识别
@@ -170,9 +232,17 @@ public struct AssistantClient {
       struct Model: Decodable { var id: String }
       var data: [Model]
     }
-    var request = try makeRequest("models?sub_type=\(speech ? "speech-to-text" : "chat")")
+    let query: String
+    switch engine {
+    case .local, .siliconflow: query = "?sub_type=\(speech ? "speech-to-text" : "chat")"
+    case .claude: query = "?limit=1000"
+    case .openai, .gemini, .deepseek: query = ""
+    }
+    var request = try makeRequest("models\(query)")
     request.httpMethod = "GET"
-    return try await JSONDecoder().decode(Reply.self, from: send(request)).data.map(\.id).sorted()
+    // Gemini 列出来的带着 models/ 前缀
+    return try await JSONDecoder().decode(Reply.self, from: send(request)).data
+      .map { $0.id.hasPrefix("models/") ? String($0.id.dropFirst(7)) : $0.id }.sorted()
   }
 
   public func transcribe(wav: Data) async throws -> String {
@@ -210,7 +280,12 @@ public struct AssistantClient {
     guard let url = URL(string: "\(base)/\(path)"), url.scheme == "https", url.host != nil else { throw AssistantError.badURL }
     var request = URLRequest(url: url, timeoutInterval: 30)
     request.httpMethod = "POST"
-    request.setValue("Bearer \(apiKey)", forHTTPHeaderField: "Authorization")
+    if engine == .claude {
+      request.setValue(apiKey, forHTTPHeaderField: "x-api-key")
+      request.setValue("2026-10-21", forHTTPHeaderField: "anthropic-version")
+    } else {
+      request.setValue("Bearer \(apiKey)", forHTTPHeaderField: "Authorization")
+    }
     return request
   }
 
@@ -218,7 +293,9 @@ public struct AssistantClient {
     let (data, response) = try await session.data(for: request)
     let code = (response as? HTTPURLResponse)?.statusCode ?? 0
     guard (200 ..< 300).contains(code) else {
-      let reply = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
+      let json = try? JSONSerialization.jsonObject(with: data)
+      // Gemini 的错误外面多包一层数组
+      let reply = json as? [String: Any] ?? (json as? [[String: Any]])?.first
       let message = reply?["message"] as? String ?? (reply?["error"] as? [String: Any])?["message"] as? String ?? ""
       throw AssistantError.server(code, String(message.prefix(80)))
     }

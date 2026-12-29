@@ -148,6 +148,24 @@ final class AssistantKeyboardTest: XCTestCase {
     translator.cancel()
   }
 
+  /// 不改 translate 时，按设置里选的那一种翻译
+  func testLiveTranslateFollowsEngine() async {
+    let old = AssistantSettings.translateEngine
+    defer { AssistantSettings.translateEngine = old }
+    // 都还没准备好，正好看走的是哪一种
+    for (engine, message) in [(TranslateEngine.claude, AssistantError.noKey), (.local, LocalTranslator.isSupported ? .noLocalPack : .noLocalSupport)] {
+      AssistantSettings.translateEngine = engine
+      let host = UITextViewDocument("")
+      let translator = LiveTranslator()
+      translator.host = { host }
+      translator.start()
+      translator.buffer.insertText("你好")
+      translator.finish()
+      for _ in 0 ..< 100 where translator.message == nil { try? await Task.sleep(nanoseconds: 50_000_000) }
+      XCTAssertEqual(translator.message, message.localizedDescription)
+    }
+  }
+
   func testLiveTranslateFailureAndMove() async {
     let (translator, host) = makeTranslator("")
     struct Offline: Error {}
@@ -245,6 +263,7 @@ final class AssistantKeyboardTest: XCTestCase {
 
     AssistantSettings.streamsSpeech = true
     let voice = VoiceInput()
+    voice.liveRecognizer = { nil }
     var requests: [Int] = [], partials: [String] = [], result: String?
     voice.transcribe = { requests.append($0.count); return "第\(requests.count)次" }
     voice.onPartial = { partials.append($0) }

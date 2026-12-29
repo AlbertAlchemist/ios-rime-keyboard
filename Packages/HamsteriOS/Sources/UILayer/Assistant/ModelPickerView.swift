@@ -9,6 +9,7 @@ import SwiftUI
 
 struct ModelPickerView: View {
   let isSpeech: Bool
+  var engine = TranslateEngine.siliconflow
   @Binding var model: String
   @Environment(\.dismiss) private var dismiss
   @State private var models: [String] = []
@@ -24,7 +25,7 @@ struct ModelPickerView: View {
             .textInputAutocapitalization(.never)
             .autocorrectionDisabled()
           Button("使用这个名称") { choose(text) }.disabled(text.trimmingCharacters(in: .whitespaces).isEmpty || text == model)
-          Button("恢复默认") { choose(isSpeech ? AssistantSettings.defaultSpeechModel : AssistantSettings.defaultTranslateModel) }
+          Button("恢复默认") { choose(isSpeech ? AssistantSettings.defaultSpeechModel : engine.defaultModel) }
         } header: {
           Text("手动填写")
         }
@@ -54,7 +55,7 @@ struct ModelPickerView: View {
     .task {
       text = model
       do {
-        models = try await AssistantClient().models(speech: isSpeech)
+        models = try await AssistantClient(engine: engine).models(speech: isSpeech)
         message = models.isEmpty ? "没有列出模型，请手动填写" : ""
       } catch {
         message = "没能列出：\(error.localizedDescription)"

@@ -45,6 +45,12 @@ public struct KeyboardButtonStyle: Equatable {
   // public var swipeFont: KeyboardFont?
   public var swipeFont: UIFont?
 
+  /// 皮肤给这个键的底图
+  public var backgroundImage: UIImage?
+
+  /// 底图里已经有字，不再显示原来的
+  public var hidesText = false
+
   /**
    The corner radius to apply to the button.
 

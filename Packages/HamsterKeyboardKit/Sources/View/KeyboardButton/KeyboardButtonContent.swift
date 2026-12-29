@@ -97,6 +97,24 @@ public class KeyboardButtonContentView: NibLessView {
     downSwipeLabel.font = style.swipeFont
   }
 
+  /// 皮肤的底图，用到时才放进来
+  private lazy var backgroundImageView: UIImageView = {
+    let view = UIImageView()
+    view.contentMode = .scaleAspectFill
+    view.clipsToBounds = true
+    insertSubview(view, at: 0)
+    return view
+  }()
+
+  private func showBackground() {
+    contentView.isHidden = style.hidesText
+    guard style.backgroundImage != nil || subviews.first is UIImageView else { return }
+    backgroundImageView.image = style.backgroundImage
+    backgroundImageView.contentMode = style.backgroundImage?.capInsets == .zero ? .scaleAspectFill : .scaleToFill
+    backgroundImageView.layer.cornerRadius = min(style.cornerRadius ?? 0, min(bounds.width, bounds.height) / 2)
+    backgroundImageView.frame = bounds
+  }
+
   override public func constructViewHierarchy() {
     addSubview(contentView)
 
@@ -116,6 +134,7 @@ public class KeyboardButtonContentView: NibLessView {
   override public func setupAppearance() {
     upSwipeLabel.textColor = style.swipeForegroundColor
     downSwipeLabel.textColor = style.swipeForegroundColor
+    showBackground()
   }
 
   override public func layoutSubviews() {
@@ -123,6 +142,7 @@ public class KeyboardButtonContentView: NibLessView {
 
     guard oldBounds != self.bounds else { return }
     self.oldBounds = self.bounds
+    showBackground()
 
     if oldBounds.width == .zero || oldBounds.height == .zero {
       upSwipeLabel.frame = .zero

@@ -11,6 +11,19 @@ public struct MCPError: LocalizedError {
   public init(_ message: String) { errorDescription = message }
 }
 
+public enum MCPContent {
+  case text(String)
+  /// PNG
+  case image(Data)
+
+  var listing: [String: Any] {
+    switch self {
+    case .text(let text): return ["type": "text", "text": text]
+    case .image(let data): return ["type": "image", "data": data.base64EncodedString(), "mimeType": "image/png"]
+    }
+  }
+}
+
 public struct MCPTool {
   public typealias Arguments = [String: Any]
 
@@ -19,14 +32,19 @@ public struct MCPTool {
   var properties: [String: Any]
   var required: [String]
   var isReadOnly: Bool
-  var run: (Arguments) async throws -> String
+  var run: (Arguments) async throws -> [MCPContent]
 
   /// 参数写成「名字: 说明」，名字后加 ? 表示可选，加 #、! 表示数字、开关，加 * 表示对象
   public init(_ name: String, _ description: String, _ parameters: KeyValuePairs<String, String> = [:], isReadOnly: Bool = false, run: @escaping (Arguments) async throws -> String) {
+    self.init(name, description, parameters, isReadOnly: isReadOnly, content: { [.text(try await run($0))] })
+  }
+
+  /// 要返回图片时用这个
+  public init(_ name: String, _ description: String, _ parameters: KeyValuePairs<String, String> = [:], isReadOnly: Bool = false, content: @escaping (Arguments) async throws -> [MCPContent]) {
     self.name = name
     self.description = description
     self.isReadOnly = isReadOnly
-    self.run = run
+    run = content
     properties = [:]
     required = []
     for (key, text) in parameters {
@@ -92,7 +110,7 @@ public final class MCPEndpoint {
         "protocolVersion": Self.versions.contains(wanted) ? wanted : Self.versions[0],
         "capabilities": ["tools": [String: Any]()],
         "serverInfo": ["name": "yang-keyboard", "title": "阳", "version": "1.0"],
-        "instructions": "管理手机上的「阳」输入法。改词库或方案文件后要调用 deploy 才生效；外观、按钮和开关在下次弹出键盘时生效。覆盖或删除文件前会自动备份到 backup。",
+        "instructions": "管理手机上的「阳」输入法。改词库或方案文件后要调用 deploy 才生效；皮肤、字体、外观、按钮和开关马上生效，正开着的键盘也会变。做皮肤先看 get_skin_format，改完用 preview_keyboard 看效果。覆盖或删除文件前会自动备份到 backup。",
       ])
     case "ping": return success(id, [String: Any]())
     case "tools/list": return success(id, ["tools": tools.map(\.listing)])
@@ -102,8 +120,8 @@ public final class MCPEndpoint {
       }
       onCall(name)
       do {
-        let text = try await tool.run(parameters["arguments"] as? [String: Any] ?? [:])
-        return success(id, ["content": [["type": "text", "text": text]], "isError": false])
+        let content = try await tool.run(parameters["arguments"] as? [String: Any] ?? [:])
+        return success(id, ["content": content.map(\.listing), "isError": false])
       } catch {
         return success(id, ["content": [["type": "text", "text": error.localizedDescription]], "isError": true])
       }

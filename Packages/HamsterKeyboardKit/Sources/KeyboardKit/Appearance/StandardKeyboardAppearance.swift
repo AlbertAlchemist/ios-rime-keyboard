@@ -7,6 +7,7 @@
 //
 
 import CoreGraphics
+import HamsterKit
 import UIKit
 
 /**
@@ -151,10 +152,21 @@ open class StandardKeyboardAppearance: KeyboardAppearance {
   }
 
   /// 配置变了，重新读配色
-  func clearColorCache() { cacheHamsterKeyboardColor.removeAll() }
+  func clearColorCache() {
+    cacheHamsterKeyboardColor.removeAll()
+  }
 
   /// 仓输入法配色
   open func hamsterColor() -> HamsterKeyboardColor? {
+    guard let skin = Skin.current else { return schemaColor() }
+    let style = keyboardContext.traitCollection.userInterfaceStyle
+    if let color = cacheHamsterKeyboardColor[style] { return color }
+    let color = skin.paint(schemaColor() ?? HamsterKeyboardColor(userInterfaceStyle: keyboardContext.colorScheme), dark: keyboardContext.hasDarkColorScheme)
+    cacheHamsterKeyboardColor[style] = color
+    return color
+  }
+
+  private func schemaColor() -> HamsterKeyboardColor? {
     guard keyboardContext.hamsterConfiguration?.keyboard?.enableColorSchema ?? false else { return nil }
 
     // 配色缓存
@@ -230,7 +242,7 @@ open class StandardKeyboardAppearance: KeyboardAppearance {
         candidateLabelFont: candidateLabelFont,
         candidateTextFont: candidateTextFont,
         candidateCommentFont: candidateCommentFont,
-        toolbarButtonFrontColor: hamsterColor.buttonFrontColor,
+        toolbarButtonFrontColor: Skin.current?.color(\.toolbarIcon, dark: keyboardContext.hasDarkColorScheme) ?? hamsterColor.buttonFrontColor,
         toolbarButtonBackgroundColor: .clear,
         toolbarButtonPressedBackgroundColor: hamsterColor.buttonPressedBackColor
       )
@@ -260,6 +272,26 @@ open class StandardKeyboardAppearance: KeyboardAppearance {
   ///
   /// 在给定的 `isPressed` 状态下，用于特定 `action` 的按键样式。
   open func buttonStyle(for action: KeyboardAction, isPressed: Bool) -> KeyboardButtonStyle {
+    var style = plainStyle(for: action, isPressed: isPressed)
+    changeFont(&style)
+    Skin.current?.dress(&style, action: action, label: nil, isPressed: isPressed, dark: keyboardContext.hasDarkColorScheme)
+    return style
+  }
+
+  open func buttonStyle(for key: Key, isPressed: Bool) -> KeyboardButtonStyle {
+    var style = plainStyle(for: key, isPressed: isPressed)
+    changeFont(&style)
+    Skin.current?.dress(&style, action: key.action, label: key.label.text, isPressed: isPressed, dark: keyboardContext.hasDarkColorScheme)
+    return style
+  }
+
+  /// 选了别的按键字体就换上
+  private func changeFont(_ style: inout KeyboardButtonStyle) {
+    style.font = style.font.map(KeyboardFonts.font(like:))
+    style.swipeFont = style.swipeFont.map(KeyboardFonts.font(like:))
+  }
+
+  private func plainStyle(for action: KeyboardAction, isPressed: Bool) -> KeyboardButtonStyle {
     let swipeFont = UIFont.systemFont(ofSize: 8)
 
     // 开启键盘配色
@@ -289,7 +321,7 @@ open class StandardKeyboardAppearance: KeyboardAppearance {
     )
   }
 
-  open func buttonStyle(for key: Key, isPressed: Bool) -> KeyboardButtonStyle {
+  private func plainStyle(for key: Key, isPressed: Bool) -> KeyboardButtonStyle {
     let swipeFont = UIFont.systemFont(ofSize: 8)
     let action = key.action
 
@@ -334,7 +366,13 @@ open class StandardKeyboardAppearance: KeyboardAppearance {
    应用于操作和输入呼出的呼出样式。
    */
   open var calloutStyle: KeyboardCalloutStyle {
-    KeyboardCalloutStyle.standard
+    var style = KeyboardCalloutStyle.standard
+    guard let skin = Skin.current else { return style }
+    let dark = keyboardContext.hasDarkColorScheme
+    // 气泡叠在别的键上面，按键半透明时它也要不透明
+    style.backgroundColor = skin.color(\.bubble, dark: dark) ?? skin.color(\.key, dark: dark)?.withAlphaComponent(1) ?? style.backgroundColor
+    style.textColor = skin.color(\.bubbleText, dark: dark) ?? skin.color(\.text, dark: dark) ?? style.textColor
+    return style
   }
 
   /// The style to apply to ``ActionCallout`` views.

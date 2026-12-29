@@ -49,58 +49,71 @@ public final class MCPService: ObservableObject {
 
   // MARK: - 工具
 
-  private static func json(_ value: Any) -> String {
+  static func json(_ value: Any) -> String {
     let data = try? JSONSerialization.data(withJSONObject: value, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes])
     return data.flatMap { String(data: $0, encoding: .utf8) } ?? ""
   }
 
-  /// 能改的开关和选项。服务地址和 API Key 只能在手机上改，免得 Key 被送到别处
-  private static func settings() -> [String: Any] {
-    [
-      "translateModel": AssistantSettings.translateModel,
-      "speechModel": AssistantSettings.speechModel,
-      "translateTarget": AssistantSettings.translateTarget,
-      "streamsSpeech": AssistantSettings.streamsSpeech,
-      "holdSpaceToTalk": AssistantSettings.holdSpaceToTalk,
-      "adjustsKeyArea": AssistantSettings.adjustsKeyArea,
-      "suggestsNeighborKeys": AssistantSettings.suggestsNeighborKeys,
-      "recordClipboard": AssistantSettings.recordClipboard,
-      "toolbarItems": AssistantSettings.toolbarItems.map(\.rawValue),
-    ]
+  private struct Setting {
+    var name: String
+    var get: () -> Any
+    /// 先检查，返回真正去改的动作
+    var change: (Any) throws -> () -> Void
+
+    static func flag(_ name: String, _ get: @escaping () -> Bool, _ set: @escaping (Bool) -> Void) -> Setting {
+      Setting(name: name, get: get) { value in
+        guard let value = value as? Bool else { throw MCPError("\(name) 要写 true 或 false") }
+        return { set(value) }
+      }
+    }
+
+    static func text(_ name: String, options: [String]? = nil, _ get: @escaping () -> String, _ set: @escaping (String) -> Void) -> Setting {
+      Setting(name: name, get: get) { value in
+        guard let value = value as? String else { throw MCPError("\(name) 要写文字") }
+        if let options = options, !options.contains(value) { throw MCPError("\(name) 可以是 \(options.joined(separator: "、"))") }
+        return { set(value) }
+      }
+    }
+  }
+
+  /// 能改的开关和选项。服务地址和 API Key 只能在手机上改，免得 Key 被送到别处；MCP 自己的权限也一样
+  private static let settings: [Setting] = [
+    .text("translateEngine", options: TranslateEngine.allCases.map(\.rawValue), { AssistantSettings.translateEngine.rawValue }, { AssistantSettings.translateEngine = TranslateEngine(rawValue: $0) ?? .local }),
+    .text("translateModel", { AssistantSettings.translateModel }, { AssistantSettings.translateModel = $0 }),
+    .text("speechModel", { AssistantSettings.speechModel }, { AssistantSettings.speechModel = $0 }),
+    .text("translateTarget", options: TranslateTarget.allCases.map(\.rawValue), { AssistantSettings.translateTarget }, { AssistantSettings.translateTarget = $0 }),
+    .text("speechEngine", options: SpeechEngine.allCases.map(\.rawValue), { SpeechSettings.engine.rawValue }, { SpeechSettings.engine = SpeechEngine(rawValue: $0) ?? .apple }),
+    .text("speechLanguage", options: SpeechLanguage.allCases.map(\.rawValue), { SpeechSettings.language.rawValue }, { SpeechSettings.language = SpeechLanguage(rawValue: $0) ?? .chinese }),
+    .flag("streamsSpeech", { AssistantSettings.streamsSpeech }, { AssistantSettings.streamsSpeech = $0 }),
+    .flag("holdSpaceToTalk", { AssistantSettings.holdSpaceToTalk }, { AssistantSettings.holdSpaceToTalk = $0 }),
+    .flag("adjustsKeyArea", { AssistantSettings.adjustsKeyArea }, { AssistantSettings.adjustsKeyArea = $0 }),
+    .flag("suggestsNeighborKeys", { AssistantSettings.suggestsNeighborKeys }, { AssistantSettings.suggestsNeighborKeys = $0 }),
+    .flag("writesOnKeys", { AssistantSettings.writesOnKeys }, { AssistantSettings.writesOnKeys = $0 }),
+    .flag("usesAppleHaptics", { AssistantSettings.usesAppleHaptics }, { AssistantSettings.usesAppleHaptics = $0 }),
+    .flag("usesAppleJudge", { AssistantSettings.usesAppleJudge }, { AssistantSettings.usesAppleJudge = $0 }),
+    .flag("updatesFrost", { AssistantSettings.updatesFrost }, { AssistantSettings.updatesFrost = $0 }),
+    .flag("updatesModels", { AssistantSettings.updatesModels }, { AssistantSettings.updatesModels = $0 }),
+    .flag("recordClipboard", { AssistantSettings.recordClipboard }, { AssistantSettings.recordClipboard = $0 }),
+    Setting(name: "toolbarItems", get: { AssistantSettings.toolbarItems.map(\.rawValue) }) { value in
+      let names = value as? [String] ?? [], items = names.compactMap(KeyboardTool.init(rawValue:))
+      guard !names.isEmpty, items.count == names.count, Set(names).count == names.count else { throw MCPError("toolbarItems 可以是 \(KeyboardTool.allCases.map(\.rawValue))，不能重复") }
+      return { AssistantSettings.toolbarItems = items }
+    },
+  ] + TranslateEngine.paid.map { engine in
+    .text("translateModel.\(engine.rawValue)", { AssistantSettings.translateModel(for: engine) }, { AssistantSettings.setTranslateModel($0, for: engine) })
+  }
+
+  private static func currentSettings() -> [String: Any] {
+    Dictionary(uniqueKeysWithValues: settings.map { ($0.name, $0.get()) })
   }
 
   static func change(_ values: [String: Any]) throws {
     // 先全部检查，再一起改
-    var changes: [() -> Void] = []
-    for (key, value) in values {
-      func text(_ apply: @escaping (String) -> Void) throws {
-        guard let value = value as? String else { throw MCPError("\(key) 要写文字") }
-        changes.append { apply(value) }
-      }
-      func flag(_ apply: @escaping (Bool) -> Void) throws {
-        guard let value = value as? Bool else { throw MCPError("\(key) 要写 true 或 false") }
-        changes.append { apply(value) }
-      }
-      switch key {
-      case "translateModel": try text { AssistantSettings.translateModel = $0 }
-      case "speechModel": try text { AssistantSettings.speechModel = $0 }
-      case "translateTarget":
-        guard let value = value as? String, TranslateTarget(rawValue: value) != nil else { throw MCPError("translateTarget 可以是 \(TranslateTarget.allCases.map(\.rawValue))") }
-        changes.append { AssistantSettings.translateTarget = value }
-      case "streamsSpeech": try flag { AssistantSettings.streamsSpeech = $0 }
-      case "holdSpaceToTalk": try flag { AssistantSettings.holdSpaceToTalk = $0 }
-      case "adjustsKeyArea": try flag { AssistantSettings.adjustsKeyArea = $0 }
-      case "suggestsNeighborKeys": try flag { AssistantSettings.suggestsNeighborKeys = $0 }
-      case "recordClipboard": try flag { AssistantSettings.recordClipboard = $0 }
-      case "toolbarItems":
-        let names = value as? [String] ?? []
-        let items = names.compactMap(KeyboardTool.init(rawValue:))
-        guard !names.isEmpty, items.count == names.count, Set(names).count == names.count else { throw MCPError("toolbarItems 可以是 \(KeyboardTool.allCases.map(\.rawValue))，不能重复") }
-        changes.append { AssistantSettings.toolbarItems = items }
-      default: throw MCPError("没有 \(key) 这一项")
-      }
-    }
-    changes.forEach { $0() }
+    try values.map { name, value -> () -> Void in
+      guard let setting = settings.first(where: { $0.name == name }) else { throw MCPError("没有 \(name) 这一项") }
+      return try setting.change(value)
+    }.forEach { $0() }
+    AppearanceSignal.post()
   }
 
   private static func temporaryFile() -> URL {
@@ -136,9 +149,12 @@ public final class MCPService: ObservableObject {
         "shared": FileManager.sandboxSharedSupportDirectory,
         "keyboard": FileManager.appGroupUserDataDirectoryURL,
         "logs": FileManager.sandboxRimeLogDirectory,
+        "skins": SkinStore.root,
+        "fonts": KeyboardFonts.folder,
       ],
       backup: FileManager.sandboxDirectory.appendingPathComponent("mcp-backup"),
-      allowsPersonalData: { AssistantSettings.mcpAllowsPersonalData }
+      allowsPersonalData: { AssistantSettings.mcpAllowsPersonalData },
+      onChange: { path in if path.hasPrefix("skins") || path.hasPrefix("fonts") { AppearanceSignal.post() } }
     )
     let personal = {
       guard AssistantSettings.mcpAllowsPersonalData else { throw MCPError("要先在手机 App 的「MCP」页打开「打字记录和剪贴板」") }
@@ -152,24 +168,26 @@ public final class MCPService: ObservableObject {
             "version": info["CFBundleShortVersionString"] ?? "",
             "system": UIDevice.current.systemVersion,
             "schema": context.currentSchema?.schemaId ?? "",
-            "hasAPIKey": !AssistantSettings.apiKey.isEmpty,
+            "filledAPIKeys": TranslateEngine.online.filter { !AssistantSettings.apiKey(for: $0).isEmpty }.map(\.rawValue),
             "lastSpeech": AssistantSettings.speechTiming,
             "allowsPersonalData": AssistantSettings.mcpAllowsPersonalData,
             "sharedFolderAvailable": HamsterConstants.appGroupAvailable,
-            "settings": settings(),
+            "settings": currentSettings(),
+            "skin": SkinStore.current ?? "",
+            "font": KeyboardFonts.active,
           ])
         }
       },
       MCPTool("set_settings", "改开关和选项，只写要改的。可用的项目见 get_status 的 settings。API Key 和服务地址只能在手机上改", ["values*": "要改的项目，如 {\"speechModel\": \"…\", \"streamsSpeech\": true}"]) { arguments in
         guard let values = arguments["values"] as? [String: Any], !values.isEmpty else { throw MCPError("缺少参数 values") }
         try change(values)
-        return json(settings())
+        return json(currentSettings())
       },
       MCPTool("list_models", "列出服务商提供的模型", ["kind": "speech 或 translate"], isReadOnly: true) { arguments in
         try await AssistantClient().models(speech: arguments.text("kind") == "speech").joined(separator: "\n")
       },
-      MCPTool("translate", "用当前的翻译模型译一段话，试效果用。会用掉 API 额度", ["text": "原文", "target?": "auto、chinese、english 或 japanese"], isReadOnly: true) { arguments in
-        try await AssistantClient().translate(arguments.text("text"), to: TranslateTarget(rawValue: arguments["target"] as? String ?? "auto") ?? .auto)
+      MCPTool("translate", "按当前的翻译设置译一段话，试效果用。用在线服务时会用掉 API 额度", ["text": "原文", "target?": "auto、chinese、english 或 japanese"], isReadOnly: true) { arguments in
+        try await Translator.translate(arguments.text("text"), to: TranslateTarget(rawValue: arguments["target"] as? String ?? "auto") ?? .auto)
       },
       MCPTool("list_schemas", "列出输入方案，标出启用的和正在用的", isReadOnly: true) { _ in
         await MainActor.run {
@@ -203,7 +221,7 @@ public final class MCPService: ObservableObject {
         try HamsterConfigurationRepositories.shared.saveToYAML(config: HamsterAppDependencyContainer.shared.configuration, path: file)
         return try String(contentsOf: file, encoding: .utf8)
       },
-      MCPTool("set_keyboard_config", "改键盘配置（YAML），只写要改的部分，马上保存，下次弹出键盘生效。列表（如 keyboards、colorSchemas）是整个替换，要写完整。返回改之前的整份配置，留着可以改回去", ["yaml": "配置，格式同 get_keyboard_config"]) { arguments in
+      MCPTool("set_keyboard_config", "改键盘配置（YAML），只写要改的部分，马上生效。列表（如 keyboards、colorSchemas）是整个替换，要写完整。返回改之前的整份配置，留着可以改回去", ["yaml": "配置，格式同 get_keyboard_config"]) { arguments in
         let file = temporaryFile(), old = temporaryFile()
         defer { [file, old].forEach { try? FileManager.default.removeItem(at: $0) } }
         try arguments.text("yaml").write(to: file, atomically: true, encoding: .utf8)
@@ -216,12 +234,14 @@ public final class MCPService: ObservableObject {
           container.configuration = merged
           container.applicationConfiguration = own
         }
+        AppearanceSignal.post()
         return try "已保存。改之前是：\n" + String(contentsOf: old, encoding: .utf8)
       },
       MCPTool("get_style", "读叠加的外观样式（YAML），空表示用自带的", isReadOnly: true) { _ in LiveStyle.saved ?? "" },
-      MCPTool("set_style", "换外观样式（YAML），下次弹出键盘生效。格式同项目里的 scripts/style.yaml：style、toolbar、keyboard、swipe、keyboards。写空的恢复自带", ["yaml": "整份样式"]) { arguments in
+      MCPTool("set_style", "换外观样式（YAML），马上生效，盖在皮肤上面。格式同项目里的 scripts/style.yaml：style、toolbar、keyboard、swipe、keyboards。写空的恢复自带", ["yaml": "整份样式"]) { arguments in
         let text = try arguments.text("yaml")
         if text.isEmpty { LiveStyle.saved = nil } else { try LiveStyle.save(text) }
+        AppearanceSignal.post()
         return text.isEmpty ? "已恢复自带样式" : "已保存"
       },
       MCPTool("get_clipboard_history", "读键盘记下的剪贴板历史", isReadOnly: true) { _ in
@@ -234,6 +254,6 @@ public final class MCPService: ObservableObject {
         try history.add(arguments.text("text"))
         return "已加上"
       },
-    ] + files.tools
+    ] + appearanceTools() + files.tools
   }
 }

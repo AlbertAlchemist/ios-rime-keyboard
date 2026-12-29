@@ -11,8 +11,11 @@ public struct MCPFiles {
   private let roots: [String: URL]
   private let backup: URL
   private let allowsPersonalData: () -> Bool
+  /// 写、移动、删除之后调用，带上对外的路径
+  private let onChange: (String) -> Void
 
-  public init(roots: [String: URL], backup: URL, allowsPersonalData: @escaping () -> Bool) {
+  public init(roots: [String: URL], backup: URL, allowsPersonalData: @escaping () -> Bool, onChange: @escaping (String) -> Void = { _ in }) {
+    self.onChange = onChange
     self.roots = roots.merging(["backup": backup]) { own, _ in own }
     self.backup = backup
     self.allowsPersonalData = allowsPersonalData
@@ -60,7 +63,7 @@ public struct MCPFiles {
 
   public var tools: [MCPTool] {
     [
-      MCPTool("list_files", "列出目录里的文件。不带路径时列出可用的目录：rime 是词库和方案，shared 是自带的公共文件，keyboard 是键盘正在用的那份，logs 是部署日志，backup 是自动备份", ["path?": "目录，如 rime 或 rime/cn_dicts", "recursive?!": "连子目录一起列"], isReadOnly: true) { arguments in
+      MCPTool("list_files", "列出目录里的文件。不带路径时列出可用的目录：rime 是词库和方案，shared 是自带的公共文件，keyboard 是键盘正在用的那份，logs 是部署日志，skins 是皮肤（一个文件夹一个），fonts 是导入的字体文件，backup 是自动备份", ["path?": "目录，如 rime 或 rime/cn_dicts", "recursive?!": "连子目录一起列"], isReadOnly: true) { arguments in
         guard let path = arguments["path"] as? String, !path.isEmpty else { return roots.keys.sorted().joined(separator: "\n") }
         let folder = try url(path)
         let keys: [URLResourceKey] = [.isDirectoryKey, .fileSizeKey, .contentModificationDateKey]
@@ -115,6 +118,7 @@ public struct MCPFiles {
       },
       MCPTool("write_file", "写文件，没有就新建。覆盖前自动备份。大文件可以分几次用 append 接着写", ["path": "文件路径", "content": "内容", "base64?!": "内容是 base64", "append?!": "接在末尾，不覆盖"]) { arguments in
         let path = try arguments.text("path"), content = try arguments.text("content"), target = try writable(path)
+        defer { onChange(path) }
         guard let data = arguments["base64"] as? Bool == true ? Data(base64Encoded: content) : Data(content.utf8) else { throw MCPError("base64 不对") }
         try FileManager.default.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
         if arguments["append"] as? Bool == true, let handle = try? FileHandle(forWritingTo: target) {
@@ -129,6 +133,7 @@ public struct MCPFiles {
       },
       MCPTool("edit_file", "把文件里的一段文字换成另一段。原文必须只出现一次。改之前自动备份", ["path": "文件路径", "old": "原来的文字", "new": "换成的文字"]) { arguments in
         let path = try arguments.text("path"), old = try arguments.text("old"), new = try arguments.text("new"), target = try writable(path)
+        defer { onChange(path) }
         let content = try String(contentsOf: target, encoding: .utf8)
         let count = old.isEmpty ? 0 : content.components(separatedBy: old).count - 1
         guard count == 1 else { throw MCPError(count == 0 ? "没找到原来的文字" : "原来的文字出现了 \(count) 次，请多带一些上下文") }
@@ -137,7 +142,8 @@ public struct MCPFiles {
         return "已修改，原来的在 \(saved ?? "")"
       },
       MCPTool("move_file", "移动、改名或从备份恢复。目标已有文件时先备份它", ["from": "原来的路径", "to": "新的路径", "copy?!": "保留原来的，只复制"]) { arguments in
-        let from = try writable(arguments.text("from")), path = try arguments.text("to"), to = try writable(path)
+        let source = try arguments.text("from"), from = try writable(source), path = try arguments.text("to"), to = try writable(path)
+        defer { [source, path].forEach(onChange) }
         guard FileManager.default.fileExists(atPath: from.path) else { throw MCPError("没有这个文件") }
         guard from.standardizedFileURL != to.standardizedFileURL else { throw MCPError("两个路径一样") }
         let saved = try save(path, to)
@@ -148,6 +154,7 @@ public struct MCPFiles {
       },
       MCPTool("delete_file", "删除文件或文件夹。先移到备份里，可以恢复；对 backup 里的则是彻底删除", ["path": "路径"]) { arguments in
         let path = try arguments.text("path"), target = try writable(path)
+        defer { onChange(path) }
         guard FileManager.default.fileExists(atPath: target.path) else { throw MCPError("没有这个文件") }
         let saved = try save(path, target)
         try FileManager.default.removeItem(at: target)

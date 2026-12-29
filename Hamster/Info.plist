@@ -33,7 +33,7 @@
 		</dict>
 	</dict>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>用来语音输入。录音只在你按住空格或点麦克风时进行，并发送到你自己填写的识别服务。</string>
+	<string>用来语音输入。录音只在你按住空格或点麦克风时进行；用苹果本地识别时不离开手机，用云端识别时发送到你自己填写的服务。</string>
 	<key>CFBundleDocumentTypes</key>
 	<array>
 		<dict>

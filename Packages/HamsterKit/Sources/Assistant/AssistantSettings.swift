@@ -34,6 +34,25 @@ public enum AssistantSettings {
     set { store.set(newValue, forKey: "assistant.translateModel") }
   }
 
+  /// 翻译用哪一种，默认本地
+  public static var translateEngine: TranslateEngine {
+    get { TranslateEngine(rawValue: text("assistant.translateEngine", default: "")) ?? .local }
+    set { store.set(newValue.rawValue, forKey: "assistant.translateEngine") }
+  }
+
+  /// 各家用的翻译模型。硅基流动的就是 translateModel
+  private static func modelKey(_ engine: TranslateEngine) -> String {
+    engine == .siliconflow ? "assistant.translateModel" : "assistant.translateModel.\(engine.rawValue)"
+  }
+
+  public static func translateModel(for engine: TranslateEngine) -> String {
+    text(modelKey(engine), default: engine.defaultModel)
+  }
+
+  public static func setTranslateModel(_ model: String, for engine: TranslateEngine) {
+    store.set(model, forKey: modelKey(engine))
+  }
+
   public static var speechModel: String {
     get { text("assistant.speechModel", default: defaultSpeechModel) }
     set { store.set(newValue, forKey: "assistant.speechModel") }
@@ -123,6 +142,12 @@ public enum AssistantSettings {
     set { store.set(newValue.sorted(), forKey: "update.knownModels") }
   }
 
+  /// 推荐过的收费模型
+  public static var knownRecommendedModels: Set<String> {
+    get { Set((store.stringArray(forKey: "update.knownRecommended") ?? []) + TranslateEngine.paid.map(\.defaultModel)) }
+    set { store.set(newValue.sorted(), forKey: "update.knownRecommended") }
+  }
+
   /// 边说边出字：说话时反复识别已经录到的部分
   public static var streamsSpeech: Bool {
     get { flag("assistant.streamsSpeech", default: true) }
@@ -189,7 +214,15 @@ public enum AssistantSettings {
     return query
   }
 
-  public static var apiKey: String { secret("apiKey") }
+  /// 硅基流动的 Key，语音识别也用它
+  public static var apiKey: String { apiKey(for: .siliconflow) }
+
+  public static func apiKey(for engine: TranslateEngine) -> String { secret(keyAccount(engine)) }
+
+  /// 每家各存一份；硅基流动沿用以前的名字
+  static func keyAccount(_ engine: TranslateEngine) -> String {
+    engine == .siliconflow ? "apiKey" : "apiKey.\(engine.rawValue)"
+  }
 
   private static func secret(_ account: String) -> String {
     var query = keyQuery(account)
@@ -202,7 +235,7 @@ public enum AssistantSettings {
 
   /// 保存 Key，传空字符串则删除。返回系统错误码，0 表示成功
   @discardableResult
-  public static func saveAPIKey(_ key: String) -> OSStatus { saveSecret(key, for: "apiKey") }
+  public static func saveAPIKey(_ key: String, for engine: TranslateEngine = .siliconflow) -> OSStatus { saveSecret(key, for: keyAccount(engine)) }
 
   private static func saveSecret(_ key: String, for account: String) -> OSStatus {
     let key = key.trimmingCharacters(in: .whitespacesAndNewlines)

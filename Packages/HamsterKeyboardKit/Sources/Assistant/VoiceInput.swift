@@ -31,6 +31,14 @@ public final class VoiceInput: ObservableObject {
   /// 还在说的时候，到目前为止识别出的文字；空串表示撤掉
   var onPartial: ((String) -> Void)?
   var transcribe: (Data) async throws -> String = { try await AssistantClient().transcribe(wav: AssistantClient.wav(pcm: AssistantClient.trimmed(pcm: $0))) }
+  /// 苹果本地识别，收着录音实时出字；nil 表示用硅基流动
+  var liveRecognizer: () -> LiveRecognizer? = {
+    guard SpeechSettings.engine == .apple, AppleSpeech.isSupported else { return nil }
+    return { try await AppleSpeech.recognize($0, onPartial: $1) }
+  }
+  var hasKey: () -> Bool = { !AssistantSettings.apiKey.isEmpty }
+
+  typealias LiveRecognizer = (AsyncStream<Data>, @escaping @MainActor (String) -> Void) async throws -> String
 
   static let maxSeconds = 60
   private static let bytesPerSecond = 32000
@@ -39,6 +47,11 @@ public final class VoiceInput: ObservableObject {
   private var audio = Data()
   private var finishWhenOpened = false
   private var request: Task<Void, Never>?
+
+  /// 正在进行的苹果本地识别
+  private var live: (task: Task<String, Error>, feed: AsyncStream<Data>.Continuation)?
+  /// 苹果本地这次没用上的原因
+  private var liveProblem: String?
 
   /// 边说边识别：每次把到目前为止的整段送去识别，后面的结果会改正前面的
   private var draft: (task: Task<String, Error>, bytes: Int)?
@@ -68,7 +81,8 @@ public final class VoiceInput: ObservableObject {
       state = .failed(AssistantError.noAccess.localizedDescription, needsApp: false)
       return
     }
-    guard !AssistantSettings.apiKey.isEmpty else {
+    let recognizer = liveRecognizer()
+    guard recognizer != nil || hasKey() else {
       state = .failed(AssistantError.noKey.localizedDescription, needsApp: true)
       return
     }
@@ -77,8 +91,9 @@ public final class VoiceInput: ObservableObject {
     willCancel = false
     finishWhenOpened = false
     resetAudio()
+    liveProblem = nil
     state = .opening
-    AssistantClient().warmUp()
+    if let recognizer = recognizer { listen(with: recognizer) } else { AssistantClient().warmUp() }
     microphone.start()
   }
 
@@ -104,8 +119,7 @@ public final class VoiceInput: ObservableObject {
     request?.cancel()
     request = nil
     microphone?.stop()
-    if drafted != nil { onPartial?("") }
-    resetAudio()
+    discard()
     state = .idle
   }
 
@@ -116,7 +130,14 @@ public final class VoiceInput: ObservableObject {
     microphone = nil
   }
 
+  private func discard() {
+    if drafted != nil { onPartial?("") }
+    resetAudio()
+  }
+
   private func resetAudio() {
+    live?.task.cancel()
+    live = nil
     draft?.task.cancel()
     draft = nil
     drafted = nil
@@ -138,6 +159,7 @@ public final class VoiceInput: ObservableObject {
   func append(_ data: Data) {
     guard state == .listening else { return }
     audio.append(data)
+    live?.feed.yield(data)
     level = Self.level(of: data)
     loudest = max(loudest, level)
     if level > max(0.2, loudest * 0.5) { voicedBytes = audio.count }
@@ -149,13 +171,45 @@ public final class VoiceInput: ObservableObject {
     // 说到一半断了，已经录到的照样识别
     if state == .listening, audio.count > Self.bytesPerSecond { return recognize() }
     guard state == .opening || state == .listening else { return }
-    level = 0
+    discard()
     state = .failed(message, needsApp: true)
+  }
+
+  private func listen(with recognizer: @escaping LiveRecognizer) {
+    let (stream, feed) = AsyncStream<Data>.makeStream()
+    let task = Task {
+      try await recognizer(stream) { [weak self] text in
+        guard !Task.isCancelled, let self = self else { return }
+        // 只是说到一半的，留着出错时用
+        self.drafted = (text, -1)
+        if AssistantSettings.streamsSpeech { self.onPartial?(text) }
+      }
+    }
+    live = (task, feed)
+    Task { [weak self] in
+      if case .failure(let error) = await task.result { self?.liveFailed(error, task) }
+    }
+  }
+
+  /// 还在说，苹果本地用不了：有 Key 就接着录，换硅基流动认；没有就到此为止，认出来的留下
+  private func liveFailed(_ error: Error, _ task: Task<String, Error>) {
+    guard live?.task == task, state == .opening || state == .listening else { return }
+    guard hasKey() else {
+      microphone?.stop()
+      released = Date()
+      if let drafted = drafted { return deliver(drafted.text) }
+      resetAudio()
+      state = .failed(error.localizedDescription, needsApp: true)
+      return
+    }
+    live = nil
+    liveProblem = error.localizedDescription
+    AssistantClient().warmUp()
   }
 
   /// 有新说的话就送一次。说得越长隔得越久；停顿时马上送，松手时往往已经有结果了
   private func sendDraft() {
-    guard AssistantSettings.streamsSpeech, draft == nil, voicedBytes > draftedBytes else { return }
+    guard live == nil, AssistantSettings.streamsSpeech, draft == nil, voicedBytes > draftedBytes else { return }
     let seconds = Double(audio.count) / Double(Self.bytesPerSecond)
     let fresh = Double(audio.count - draftedBytes) / Double(Self.bytesPerSecond)
     let quiet = Double(audio.count - voicedBytes) / Double(Self.bytesPerSecond)
@@ -180,16 +234,31 @@ public final class VoiceInput: ObservableObject {
     level = 0
     // 停顿后没再说话：刚才那次就是完整的
     if let drafted = drafted, drafted.bytes >= voiced { return deliver(drafted.text) }
-    let pending = draft.flatMap { $0.bytes >= voiced ? $0.task : nil }
+    let pending = live?.task ?? draft.flatMap { $0.bytes >= voiced ? $0.task : nil }
     if pending == nil { draft?.task.cancel() }
     draft = nil
     state = .recognizing
+    if let live = live {
+      live.feed.finish()
+      // 平时不到一秒；卡住了就当失败
+      Task {
+        try? await Task.sleep(nanoseconds: 5_000_000_000)
+        live.task.cancel()
+      }
+    }
     request = Task { [weak self] in
       do {
-        var text = try? await pending?.value
+        var text: String?
+        do {
+          text = try await pending?.value
+        } catch {
+          guard !Task.isCancelled, let self = self, self.hasKey() else { throw error }
+          if self.live != nil { self.liveProblem = Self.reason(error) }
+        }
         if text == nil { text = try await transcribe(audio) }
         guard !Task.isCancelled, let self = self else { return }
-        self.deliver(text ?? "")
+        guard let text = text, !text.isEmpty else { throw AssistantError.empty }
+        self.deliver(text)
       } catch {
         guard !Task.isCancelled, let self = self else { return }
         // 网络断了也别丢掉已经认出来的
@@ -198,14 +267,19 @@ public final class VoiceInput: ObservableObject {
         if case AssistantError.empty = error {
           self.state = .failed("没听到说话", needsApp: false)
         } else {
-          self.state = .failed(error.localizedDescription, needsApp: false)
+          self.state = .failed(Self.reason(error), needsApp: false)
         }
       }
     }
   }
 
+  private static func reason(_ error: Error) -> String {
+    error is CancellationError ? "识别超时" : error.localizedDescription
+  }
+
   private func deliver(_ text: String) {
-    AssistantSettings.speechTiming = String(format: "说了 %.1f 秒，松手后等了 %.1f 秒", Double(audio.count) / Double(Self.bytesPerSecond), Date().timeIntervalSince(released))
+    let engine = liveProblem.map { "硅基流动，苹果本地没用上：\($0)" } ?? (live == nil ? SpeechEngine.siliconflow : .apple).title
+    AssistantSettings.speechTiming = String(format: "说了 %.1f 秒，松手后等了 %.1f 秒", Double(audio.count) / Double(Self.bytesPerSecond), Date().timeIntervalSince(released)) + "（\(engine)）"
     drafted = nil
     resetAudio()
     state = .idle
@@ -215,6 +289,8 @@ public final class VoiceInput: ObservableObject {
   /// 测试用：跳过真的麦克风
   func beginForTesting() {
     resetAudio()
+    liveProblem = nil
+    if let recognizer = liveRecognizer() { listen(with: recognizer) }
     state = .listening
   }
 

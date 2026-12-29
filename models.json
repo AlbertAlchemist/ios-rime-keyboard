@@ -5,5 +5,11 @@
   "speech": [
     "FunAudioLLM/SenseVoiceSmall"
   ],
-  "checked": "2026-12-29"
+  "checked": "2026-12-30",
+  "recommended": {
+    "openai": "gpt-6-luna",
+    "claude": "claude-haiku-5-5",
+    "gemini": "gemini-2.5-flash-lite",
+    "deepseek": "deepseek-flash"
+  }
 }
