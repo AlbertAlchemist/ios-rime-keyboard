@@ -74,6 +74,21 @@ public class Rime {
     return traits
   }
 
+  /// 告诉系统：带着词库的锁被挂起没关系，不必因此结束键盘（0xDEAD10CC）。
+  ///
+  /// 正在打字的 App 被划掉时，键盘几十毫秒内就被挂起，来不及关词库。这个标记和 WebKit 用的一样。
+  /// 只能按路径加：在本进程里打开再关上 LOCK，会把词库自己的锁弄丢。
+  private func markLocks() {
+    guard let folder = traits?.userDataDir,
+          let items = try? FileManager.default.contentsOfDirectory(atPath: folder) else { return }
+    for item in items where item.hasSuffix(".userdb") {
+      var value: UInt8 = 0xFF
+      setxattr("\(folder)/\(item)/LOCK", Self.suspendAttribute, &value, 1, 0, 0)
+    }
+  }
+
+  static let suspendAttribute = "com.apple.runningboard.can-suspend-locked"
+
   public func setNotificationDelegate(_ delegate: IRimeNotificationDelegate) {
     rimeAPI.setNotificationDelegate(delegate)
   }
@@ -136,7 +151,10 @@ public class Rime {
     lock.lock()
     defer { lock.unlock() }
     if !isRunning() {
+      markLocks()
       session = rimeAPI.createSession()
+      // 词库可能是刚建出来的
+      markLocks()
     }
   }
 
@@ -299,6 +317,7 @@ public class Rime {
     defer { lock.unlock() }
     createSession()
     currentInputSchema = schemaId
+    defer { markLocks() }
     return rimeAPI.selectSchema(session, andSchemaId: schemaId)
   }
 

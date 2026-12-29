@@ -3,8 +3,8 @@ import RimeKit
 
 /// 键盘收起后把输入引擎关掉。
 ///
-/// 引擎开着时锁着共享目录里的词库，键盘带着锁被挂起，系统会强行结束它（0xDEAD10CC），
-/// 之后再打字就可能跳回系统键盘。收起后先等一会儿，很快又弹出来就不用重新启动。
+/// 这样打字记录及时存好，也不会带着词库的锁被挂起（0xDEAD10CC）。来不及关的情况见 Rime.markLocks。
+/// 收起后先等一会儿，很快又弹出来就不用重新启动。
 final class EngineKeeper {
   static let shared = EngineKeeper()
 

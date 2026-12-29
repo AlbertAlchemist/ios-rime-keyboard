@@ -51,7 +51,9 @@ open class KeyboardInputViewController: UIInputViewController, KeyboardControlle
   /// 键盘还开着就切走 App 时，也要在被挂起前关掉引擎
   private func observeHost() {
     let center = NotificationCenter.default
-    center.publisher(for: .NSExtensionHostDidEnterBackground)
+    // 切去别的 App 时可能只有前一个通知
+    center.publisher(for: .NSExtensionHostWillResignActive)
+      .merge(with: center.publisher(for: .NSExtensionHostDidEnterBackground))
       .receive(on: DispatchQueue.main)
       .sink { [weak self] _ in
         guard let self = self else { return }
@@ -59,6 +61,7 @@ open class KeyboardInputViewController: UIInputViewController, KeyboardControlle
       }
       .store(in: &cancellables)
     center.publisher(for: .NSExtensionHostWillEnterForeground)
+      .merge(with: center.publisher(for: .NSExtensionHostDidBecomeActive))
       .receive(on: DispatchQueue.main)
       .sink { [weak self] _ in
         guard let self = self, self.viewIfLoaded?.window != nil else { return }

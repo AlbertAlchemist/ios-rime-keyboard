@@ -146,6 +146,12 @@ final class EngineKeeperTest: XCTestCase {
     try await Task.sleep(nanoseconds: 700_000_000)
     XCTAssertTrue(rime.isRunning, "别的键盘收起不该关掉正在用的")
     XCTAssertFalse(openLocks.isEmpty)
+    // App 被直接划掉时来不及关，占着的锁都要有允许挂起的标记
+    for lock in openLocks {
+      var value: UInt8 = 0
+      XCTAssertEqual(getxattr(lock, "com.apple.runningboard.can-suspend-locked", &value, 1, 0, 0), 1, lock)
+      XCTAssertNotEqual(value, 0)
+    }
     rime.reset()
     rime.switchEnglishChinese()
     keeper.suspend(rime)
