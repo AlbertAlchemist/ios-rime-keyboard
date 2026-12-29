@@ -33,10 +33,11 @@ public extension KeyboardButton {
     guard isPressed else { return }
     isPressed = false
     updateButtonStyle(isPressed: false)
+    // 快速轻点一律算数：打得快时手指会滑、会落在键的边缘外，不能当成“移开取消”
+    let isQuickTap = touchBeginTimestamp.map { touch.timestamp - $0 < longPressDelay } ?? false
     touchBeginTimestamp = nil
-    // 改判过来的触点一开始就在键外，没怎么移动就算在键上松手
-    let start = isTouchReassigned ? dragStartLocation : nil
-    isTouchReassigned = false
+    // 落点本来就在键外的，没怎么移动就算在键上松手
+    let start = dragStartLocation
     dragStartLocation = nil
     longPressDate = nil
     repeatDate = nil
@@ -63,7 +64,7 @@ public extension KeyboardButton {
         // 判断手势区域是否超出当前 bounds
         let currentPoint = touch.location(in: self)
         let stayed = start.map { hypot($0.x - currentPoint.x, $0.y - currentPoint.y) < 20 } ?? false
-        if bounds.contains(currentPoint) || stayed {
+        if bounds.contains(currentPoint) || stayed || (isQuickTap && item.action.isInputAction) {
           handleReleaseInside()
         } else {
           handleReleaseOutside(currentPoint)
@@ -144,7 +145,8 @@ public extension KeyboardButton {
         // 检测如果当前处在空格划动状态下，则不触发划动手势
         if let actionHandler = actionHandler as? StandardKeyboardActionHandler, !actionHandler.isSpaceDragGestureActive {
           // 获取划动方向
-          if let direction = SwipeDirection.direction(distanceX: distanceX, distanceY: distanceY, tangentThreshold: tangentThreshold) {
+          // 这个方向没有设置划动的键，仍然当作点按，否则手指一滑这个字母就没了
+          if let direction = SwipeDirection.direction(distanceX: distanceX, distanceY: distanceY, tangentThreshold: tangentThreshold), hasSwipe(direction) {
             // 生成划动手势处理函数，函数会在 touch 释放时触发
             swipeGestureHandle = { [weak self] in
               guard let self = self else { return }
@@ -239,6 +241,15 @@ public extension KeyboardButton {
   func dragAction(start: CGPoint, current: CGPoint) {
     Logger.statistics.debug("dragAction()")
     actionHandler.handleDrag(on: item.action, from: start, to: current)
+  }
+
+  func hasSwipe(_ direction: SwipeDirection) -> Bool {
+    item.swipes.contains {
+      switch (direction, $0.direction) {
+      case (.up, .up), (.down, .down), (.left, .left), (.right, .right): return true
+      default: return false
+      }
+    }
   }
 
   func swipeAction(direction: SwipeDirection) {

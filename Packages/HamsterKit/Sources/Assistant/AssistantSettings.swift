@@ -69,6 +69,18 @@ public enum AssistantSettings {
     set { store.set(newValue, forKey: "assistant.suggestsNeighborKeys") }
   }
 
+  /// 直接在按键上手写，自动和打字区分
+  public static var writesOnKeys: Bool {
+    get { flag("assistant.writesOnKeys", default: true) }
+    set { store.set(newValue, forKey: "assistant.writesOnKeys") }
+  }
+
+  /// 按键震动用苹果键盘的那一种；关掉后按「震动强度」
+  public static var usesAppleHaptics: Bool {
+    get { flag("assistant.usesAppleHaptics", default: true) }
+    set { store.set(newValue, forKey: "assistant.usesAppleHaptics") }
+  }
+
   /// 边说边出字：说话时反复识别已经录到的部分
   public static var streamsSpeech: Bool {
     get { flag("assistant.streamsSpeech", default: true) }

@@ -49,6 +49,7 @@ open class StandardHapticFeedbackEngine: HapticFeedbackEngine {
     case .rigidImpact: rigidImpactGenerator.prepare()
     case .heavyImpact: heavyImpactGenerator.prepare()
     case .selectionChanged: selectionGenerator.prepare()
+    case .appleKey, .appleOther: AppleKeyHaptics.shared.prepare()
     case .none: return
     }
   }
@@ -69,6 +70,8 @@ open class StandardHapticFeedbackEngine: HapticFeedbackEngine {
     case .rigidImpact: rigidImpactGenerator.impactOccurred()
     case .heavyImpact: heavyImpactGenerator.impactOccurred()
     case .selectionChanged: selectionGenerator.selectionChanged()
+    case .appleKey: AppleKeyHaptics.shared.play(.text)
+    case .appleOther: AppleKeyHaptics.shared.play(.other)
     case .none: return
     }
   }

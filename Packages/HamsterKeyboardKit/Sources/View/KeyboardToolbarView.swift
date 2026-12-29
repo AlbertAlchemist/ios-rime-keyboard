@@ -215,7 +215,19 @@ class KeyboardToolbarView: NibLessView {
     if !isOpen { keyboardContext.voiceInput.start(holding: false) }
   }
 
+  /// 手写的结果，盖在候选栏上
+  private lazy var handwritingBar = HandwritingBar(handwriting: keyboardContext.handwriting)
+
   func combine() {
+    keyboardContext.handwriting.$bar
+      .sink { [weak self] content in
+        guard let self = self, content != nil || self.handwritingBar.superview != nil else { return }
+        if self.handwritingBar.superview == nil { self.pin(self.handwritingBar) }
+        self.handwritingBar.show(content)
+        self.handwritingBar.backgroundColor = .keyboardPlate(dark: self.keyboardContext.colorScheme == .dark)
+        self.bringSubviewToFront(self.handwritingBar)
+      }
+      .store(in: &subscriptions)
     // 面板开关、方案选项变化时更新按钮
     keyboardContext.$toolPanel
       .receive(on: DispatchQueue.main)

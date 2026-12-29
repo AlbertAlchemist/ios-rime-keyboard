@@ -115,6 +115,10 @@ final class KeyCorrectionTest: XCTestCase {
     XCTAssertTrue((1 ... 2).contains(position))
     context.selectSuggestion(at: position)
     XCTAssertEqual(context.commitText, "你好")
+    // 还没写进输入框就接着打下一个字母，刚选的词不能丢
+    XCTAssertTrue(context.tryHandleInputText("w"))
+    XCTAssertEqual(context.commitText, "你好")
+    context.resetCommitText()
 
     // 打对的时候什么都不多出来
     _ = type("nihao".map { ($0, 0.4) })

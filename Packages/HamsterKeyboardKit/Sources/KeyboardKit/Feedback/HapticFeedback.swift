@@ -53,6 +53,12 @@ public enum HapticFeedback: String, CaseIterable, Codable, Equatable, Identifiab
   /// 代表选择改变时的反馈。
   case selectionChanged
 
+  /// 苹果键盘上打字的键
+  case appleKey
+
+  /// 苹果键盘上删除、切换之类的键
+  case appleOther
+
   /// Can be used to disable feedback.
   ///
   /// 可用于禁用反馈。

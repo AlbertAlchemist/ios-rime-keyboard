@@ -657,7 +657,8 @@ public extension RimeContext {
     self.pageIndex = 0
     self.rimeContext = Rime.shared.context()
     let userInputText = rimeContext?.composition?.preedit ?? ""
-    let commitText = Rime.shared.getCommitText()
+    // 上一次的还没来得及写进输入框时要接在后面，不能盖掉，否则打得快时整个词会丢
+    let commitText = self.commitText + Rime.shared.getCommitText()
     var candidates = [CandidateSuggestion]()
     if !useContextPaging {
       var highlightIndex = 0

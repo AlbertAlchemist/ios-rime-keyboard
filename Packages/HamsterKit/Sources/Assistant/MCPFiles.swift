@@ -21,7 +21,7 @@ public struct MCPFiles {
   /// 打字习惯、用户词库、剪贴板历史
   static func isPersonal(_ path: String) -> Bool {
     path.lowercased().split(separator: "/").contains {
-      $0.contains("userdb") || $0.hasPrefix("habit.txt") || $0.hasPrefix("clipboard") || $0 == "sync" || $0.hasPrefix("user.yaml") || $0.contains("user_dict") || $0.hasPrefix("custom_phrase")
+      $0.contains("userdb") || $0.contains("habit.txt") || $0.hasPrefix("clipboard") || $0 == "sync" || $0.hasPrefix("user.yaml") || $0.contains("user_dict") || $0.hasPrefix("custom_phrase")
     }
   }
 

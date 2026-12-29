@@ -108,6 +108,9 @@ public final class KeyboardPreviewViewController: UIViewController {
       DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in self?.type(" ") }
     case "numbers": context.setKeyboardType(.custom(named: "苹果风格符号1"))
     case "edit": context.toolPanel = .edit
+    case "handwriting":
+      keyboard.writeSample(finished: true)
+    case "writing": keyboard.writeSample(finished: false)
     case "clipboard":
       var history = ClipboardHistory()
       ["第一条复制的文字", "https://example.com", "Second line"].forEach { history.add($0) }

@@ -255,6 +255,10 @@ public class KeyboardContext: ObservableObject {
   @MainActor
   public lazy var voiceInput = VoiceInput()
 
+  /// 直接在按键上手写
+  @MainActor
+  public lazy var handwriting = Handwriting()
+
   /// 边打边译
   @MainActor
   public lazy var translator = LiveTranslator()

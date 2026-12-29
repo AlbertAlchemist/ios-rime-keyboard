@@ -110,6 +110,11 @@ public class StanderSystemKeyboard: KeyboardTouchView {
 
     setupKeyboardView()
     reassign = { [weak self] in self?.chooseKey($0, nearest: $1, held: $2) ?? $1 }
+    let handwriting = keyboardContext.handwriting
+    handwriting.proxy = { [weak keyboardContext] in keyboardContext?.textDocumentProxy }
+    handwriting.composition = { [weak rimeContext] in rimeContext?.userInputKey ?? "" }
+    handwriting.clearComposition = { [weak rimeContext] in rimeContext?.reset() }
+    self.handwriting = handwriting
   }
 
   /// 打拼音时，按在两键交界处的归到更可能的那个字母

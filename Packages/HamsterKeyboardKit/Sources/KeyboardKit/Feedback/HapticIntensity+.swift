@@ -20,6 +20,8 @@ public extension HapticIntensity {
       return .mediumImpact
     case .heavyImpact:
       return .heavyImpact
+    case .apple:
+      return .appleKey
     }
   }
 }

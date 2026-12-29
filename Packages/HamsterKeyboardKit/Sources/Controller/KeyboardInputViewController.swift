@@ -68,6 +68,7 @@ open class KeyboardInputViewController: UIInputViewController, KeyboardControlle
     super.viewDidAppear(animated)
 //    viewWillHandleDictationResult()
     if hasFullAccess { ClipboardRecorder.check() }
+    if keyboardFeedbackSettings.hapticConfiguration.tap == .appleKey { AppleKeyHaptics.shared.retry() }
     watchStyle()
   }
 
@@ -75,6 +76,7 @@ open class KeyboardInputViewController: UIInputViewController, KeyboardControlle
     super.viewWillDisappear(animated)
     keyboardContext.toolPanel = nil
     keyboardContext.voiceInput.close()
+    keyboardContext.handwriting.close()
     keyboardContext.translator.suspend()
     styleTask?.cancel()
   }
@@ -102,6 +104,8 @@ open class KeyboardInputViewController: UIInputViewController, KeyboardControlle
   // MARK: - 联网调试
 
   private var baseConfiguration: HamsterConfiguration?
+  /// 最近一次打字的时间
+  private var lastInputDate = Date.distantPast
   private var styleTask: Task<Void, Never>?
 
   private func applySavedStyle() {
@@ -362,7 +366,8 @@ open class KeyboardInputViewController: UIInputViewController, KeyboardControlle
     let enableAudio = keyboardContext.hamsterConfiguration?.keyboard?.enableKeySounds ?? false
     let enableHaptic = keyboardContext.hamsterConfiguration?.keyboard?.enableHapticFeedback ?? false
     let hapticFeedbackIntensity = keyboardContext.hamsterConfiguration?.keyboard?.hapticFeedbackIntensity ?? 2
-    let hapticFeedback = HapticIntensity(rawValue: hapticFeedbackIntensity)?.hapticFeedback() ?? .mediumImpact
+    let isApple = AssistantSettings.usesAppleHaptics
+    let hapticFeedback: HapticFeedback = isApple ? .appleKey : HapticIntensity(rawValue: hapticFeedbackIntensity)?.hapticFeedback() ?? .mediumImpact
     return KeyboardFeedbackSettings(
       audioConfiguration: enableAudio ? .enabled : .noFeedback,
       hapticConfiguration: enableHaptic ? .init(
@@ -370,7 +375,7 @@ open class KeyboardInputViewController: UIInputViewController, KeyboardControlle
         doubleTap: hapticFeedback,
         longPress: hapticFeedback,
         longPressOnSpace: hapticFeedback,
-        repeat: .selectionChanged
+        repeat: isApple ? .appleOther : .selectionChanged
       ) : .noFeedback
     )
   }()
@@ -560,7 +565,8 @@ open class KeyboardInputViewController: UIInputViewController, KeyboardControlle
     keyboardContext.translator.hostChanged()
 
     // fix: 输出栏点击右侧x形按钮后, 输入法候选栏内容没有跟随输入栏一同清空
-    if !self.textDocumentProxy.hasText {
+    // 这个通知来得晚：上一个词刚上屏的空档里输入框也是空的，这时可能已经在打下一个词了，不能清
+    if !self.textDocumentProxy.hasText, Date().timeIntervalSince(lastInputDate) > 0.5 {
       self.rimeContext.reset()
     }
   }
@@ -640,6 +646,7 @@ open class KeyboardInputViewController: UIInputViewController, KeyboardControlle
   }
 
   open func insertText(_ text: String) {
+    lastInputDate = Date()
     if keyboardContext.keyboardType.isAlphabetic {
       textDocumentProxy.insertText(text)
       return

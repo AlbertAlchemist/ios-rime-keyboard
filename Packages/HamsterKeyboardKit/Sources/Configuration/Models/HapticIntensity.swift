@@ -19,6 +19,8 @@ public enum HapticIntensity: Int, CaseIterable, Hashable, Identifiable {
   case rigidImpact = 2
   case mediumImpact = 3
   case heavyImpact = 4
+  /// 和苹果自带键盘一样，见 AppleKeyHaptics
+  case apple = 5
 
   public var text: String {
     switch self {
@@ -32,6 +34,8 @@ public enum HapticIntensity: Int, CaseIterable, Hashable, Identifiable {
       return "较强"
     case .heavyImpact:
       return "强"
+    case .apple:
+      return "苹果"
     }
   }
 
@@ -47,6 +51,8 @@ public enum HapticIntensity: Int, CaseIterable, Hashable, Identifiable {
       return .medium
     case .heavyImpact:
       return .heavy
+    case .apple:
+      return .light
     }
   }
 }

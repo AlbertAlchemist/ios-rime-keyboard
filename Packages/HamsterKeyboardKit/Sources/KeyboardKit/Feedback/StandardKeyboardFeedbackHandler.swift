@@ -120,6 +120,8 @@ open class StandardKeyboardFeedbackHandler: KeyboardFeedbackHandler {
    */
   open func triggerHapticFeedback(for gesture: KeyboardGesture, on action: KeyboardAction) {
     guard action != .none else { return }
+    // 苹果键盘只在按下时震，功能键和字母键是两种手感
+    if hapticConfig.tap == .appleKey, gesture == .press { return (action.isInputAction ? HapticFeedback.appleKey : .appleOther).trigger() }
     let custom = hapticConfig.actions.first { $0.action == action && $0.gesture == gesture }
     if let custom = custom { return custom.feedback.trigger() }
     if action == .space && gesture == .longPress { return hapticConfig.longPressOnSpace.trigger() }

@@ -20,6 +20,7 @@ final class KeyCorrectionViewController: UIHostingController<KeyCorrectionView> 
 
 struct KeyCorrectionView: View {
   @State private var adjusts = AssistantSettings.adjustsKeyArea
+  @State private var writes = AssistantSettings.writesOnKeys
   @State private var suggests = AssistantSettings.suggestsNeighborKeys
 
   var body: some View {
@@ -38,8 +39,15 @@ struct KeyCorrectionView: View {
         Text("打出来的不成拼音，而且有按偏的键时，把换成旁边那个键的结果排在首选后面。首选不变，也不会自动上屏。")
       }
 
+      Section {
+        Toggle("键盘上直接手写", isOn: $writes)
+          .onChange(of: writes) { AssistantSettings.writesOnKeys = $0 }
+      } footer: {
+        Text("在字母键上划一长笔就开始手写，停笔后自动识别上屏；轻点仍是打字。需要 iOS 27。")
+      }
+
       Section {} footer: {
-        Text("只用于全拼 26 键。改动马上生效，不用重新部署。")
+        Text("前两项只用于全拼 26 键。改动马上生效，不用重新部署。")
       }
     }
   }

@@ -42,9 +42,12 @@ public class KeyboardFeedbackViewModel {
 
   public var hapticFeedbackIntensity: Int {
     get {
-      HamsterAppDependencyContainer.shared.configuration.keyboard?.hapticFeedbackIntensity ?? 2
+      if AssistantSettings.usesAppleHaptics { return HapticIntensity.apple.rawValue }
+      return HamsterAppDependencyContainer.shared.configuration.keyboard?.hapticFeedbackIntensity ?? 2
     }
     set {
+      AssistantSettings.usesAppleHaptics = newValue == HapticIntensity.apple.rawValue
+      guard newValue != HapticIntensity.apple.rawValue else { return }
       HamsterAppDependencyContainer.shared.configuration.keyboard?.hapticFeedbackIntensity = newValue
       HamsterAppDependencyContainer.shared.applicationConfiguration.keyboard?.hapticFeedbackIntensity = newValue
     }
@@ -52,7 +55,7 @@ public class KeyboardFeedbackViewModel {
 
   public let minimumHapticFeedbackIntensity: Int = 0
 
-  public let maximumHapticFeedbackIntensity: Int = 4
+  public let maximumHapticFeedbackIntensity: Int = 5
 
   // MARK: methods
 

@@ -73,7 +73,7 @@ final class MCPTest: XCTestCase {
 
   func testFileLimits() async throws {
     try FileManager.default.createSymbolicLink(at: folder.appendingPathComponent("rime/link"), withDestinationURL: folder)
-    for path in ["rime/../outside.txt", "rime/link/outside.txt", "/etc/hosts", "outside.txt", "rime/habit.txt"] {
+    for path in ["rime/../outside.txt", "rime/link/outside.txt", "/etc/hosts", "outside.txt", "rime/habit.txt", "rime/lua/en_habit.txt"] {
       let result = try await call("read_file", ["path": path])
       XCTAssertTrue(result.failed, path)
     }
