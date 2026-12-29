@@ -47,7 +47,7 @@
 ## 安装与编译
 
 - 在 [Releases](https://github.com/AlbertAlchemist/ios-rime-keyboard/releases) 下载 IPA，用自己的 Apple ID 签名安装（如 SideStore）。第一次打开要等一会儿编译词库
-- **更新不用电脑**：在 SideStore 里选从 URL 安装，填 `https://github.com/AlbertAlchemist/ios-rime-keyboard/releases/latest/download/Yang.ipa`，这个地址始终是最新版。直接覆盖安装，打字记录、词库和设置都会保留；不要先删掉旧的
+- **更新不用电脑**：在 SideStore 里选从 URL 安装，填 `https://github.com/AlbertAlchemist/ios-rime-keyboard/releases/latest/download/mykeys.app.ipa`，这个地址始终是最新版。直接覆盖安装，打字记录、词库和设置都会保留；不要先删掉旧的
 - 自己编译见下面的「如何编译运行」
 - **直接手写要用带 iOS 27 SDK 的 Xcode（Swift 6.4 以上）编译才有**，用旧版 Xcode 编译（GitHub Actions 的安装包也是）时这个功能会自动去掉，其余不受影响
 - 「苹果」震动用到了系统的私有接口，因此不适合上架 App Store
