@@ -96,6 +96,45 @@ final class EngineKeeperTest: XCTestCase {
       XCTAssertFalse(rime.suggestions.isEmpty)
     }
 
+    // 手写的字记进词频
+    func rank(_ word: String, _ keys: String) -> Int? {
+      rime.reset()
+      keys.forEach { _ = rime.tryHandleInputText(String($0)) }
+      defer { rime.reset() }
+      return rime.suggestions.firstIndex { $0.text == word }
+    }
+    rime.setMaximumNumberOfCandidateWords(200)
+    let before = try XCTUnwrap(rank("垟", "yang"))
+    var slowest = 0.0
+    for _ in 0 ..< 4 {
+      rime.unlearned = ["垟"]
+      let start = Date()
+      rime.learnNow()
+      slowest = max(slowest, Date().timeIntervalSince(start))
+      XCTAssertTrue(rime.userInputKey.isEmpty && rime.suggestions.isEmpty && rime.commitText.isEmpty)
+      XCTAssertEqual(rime.getInputKeys(), "")
+    }
+    let after = try XCTUnwrap(rank("垟", "yang"))
+    print("[Handwriting] 垟：第 \(before + 1) 位 → 第 \(after + 1) 位，最慢 \(Int(slowest * 1000)) 毫秒")
+    XCTAssertLessThan(after, before)
+    // 词库里没有的词，写过就能整个打出来；英文状态下写也记，而且还是英文
+    XCTAssertNil(rank("垟弘", "yanghong"))
+    rime.switchEnglishChinese()
+    rime.unlearned = ["垟弘"]
+    rime.learnNow()
+    XCTAssertTrue(rime.asciiMode && Rime.shared.isAsciiMode())
+    rime.switchEnglishChinese()
+    XCTAssertNotNil(rank("垟弘", "yanghong"))
+    // 正在打字时不插手，打完空下来才学
+    _ = rime.tryHandleInputText("n")
+    rime.learnLater("垟")
+    try await Task.sleep(nanoseconds: 1_500_000_000)
+    XCTAssertEqual(rime.unlearned, ["垟"])
+    XCTAssertEqual(rime.getInputKeys(), "n")
+    rime.reset()
+    try await Task.sleep(nanoseconds: 1_600_000_000)
+    XCTAssertEqual(rime.unlearned, [])
+
     // 收起后关掉引擎，马上又弹出来则不关
     keeper.isEnabled = true
     keeper.grace = 0.3

@@ -99,7 +99,7 @@ public class KeyboardTouchView: NibLessView {
       }
       touchOnButton[touch] = button
       if let handwriting = handwriting {
-        handwriting.settle()
+        handwriting.settle(isDeleting: (button as? KeyboardButton)?.item.action == .backspace)
         if (button as? KeyboardButton)?.isLetter == true, handwriting.mayStart(at: touch.timestamp, lastPress: lastPress) {
           traces[touch] = points(of: touch, event)
         }

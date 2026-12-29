@@ -98,6 +98,7 @@ open class KeyboardInputViewController: UIInputViewController, KeyboardControlle
     keyboardContext.toolPanel = nil
     keyboardContext.voiceInput.close()
     keyboardContext.handwriting.close()
+    rimeContext.learnNow()
     keyboardContext.translator.suspend()
     styleTask?.cancel()
   }

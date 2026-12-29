@@ -109,6 +109,8 @@ public final class Handwriting: ObservableObject {
   var proxy: () -> UITextDocumentProxy? = { nil }
   var composition: () -> String = { "" }
   var clearComposition: () -> Void = {}
+  /// 这个字定下来了
+  var learn: (String) -> Void = { _ in }
   var onInk: ([[InkPoint]]) -> Void = { _ in }
   var isEnabled: () -> Bool = { AssistantSettings.writesOnKeys && SystemHandwriting.isSupported }
   var read: ([[InkPoint]]) async throws -> SystemHandwriting.Reading = SystemHandwriting.read
@@ -214,6 +216,7 @@ public final class Handwriting: ObservableObject {
         let found = SystemHandwriting.candidates(try await read(written))
         guard let best = found.first else { continue }
         proxy()?.insertText(best)
+        if !inserted.isEmpty { learn(inserted) }
         inserted = best
         if !isWriting { bar = Bar(candidates: found, note: "\(Int(Date().timeIntervalSince(start) * 1000)) 毫秒") }
         return
@@ -232,12 +235,14 @@ public final class Handwriting: ObservableObject {
     if text != inserted, !inserted.isEmpty, proxy.documentContextBeforeInput?.hasSuffix(inserted) == true {
       inserted.forEach { _ in proxy.deleteBackward() }
       proxy.insertText(text)
+      inserted = text
     }
     settle()
   }
 
-  /// 上一个字就这样定了
-  func settle() {
+  /// 上一个字就这样定了。接着就按删除的，多半是认错了，不记
+  func settle(isDeleting: Bool = false) {
+    if !inserted.isEmpty, !isDeleting { learn(inserted) }
     inserted = ""
     if bar != nil { bar = nil }
   }

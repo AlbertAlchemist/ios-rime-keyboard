@@ -125,6 +125,12 @@ public class RimeContext {
     }
   }
 
+  /// 手写的、还没记进词频的字，见 HandwritingMemory
+  @MainActor var unlearned: [String] = []
+  @MainActor var learning: Task<Void, Never>?
+  /// 正在记词频，引擎的状态变化不用显示出来
+  @MainActor var isLearning = false
+
   /// 键盘用的，打字时引擎没开就先打开
   var opensEngine = false
 
@@ -594,6 +600,7 @@ extension RimeContext: IRimeNotificationDelegate {
 
   @MainActor
   public func onChangeMode(_ option: String) {
+    guard !isLearning else { return }
     Logger.statistics.info("HamsterRimeNotification: onChangeMode, mode: \(option)")
 
     let optionState = !option.hasPrefix("!")
