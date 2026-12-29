@@ -59,7 +59,7 @@ struct AssistantSettingsView: View {
       } header: {
         Text("语音")
       } footer: {
-        Text("用硅基流动时，边说边出字会在说话时反复识别已经录到的部分，请求次数更多；用按量收费的模型时可以关掉。\n「按住空格说话」打开后，移动光标改为在空格上直接左右滑动。键盘还需要在系统设置里打开「允许完全访问」。" + (speechTiming.isEmpty ? "" : "\n上次语音：\(speechTiming)"))
+        Text("只用硅基流动时，边说边出字会在说话时反复识别已经录到的部分，请求次数更多；用按量收费的模型时可以关掉。\n「按住空格说话」打开后，移动光标改为在空格上直接左右滑动。键盘还需要在系统设置里打开「允许完全访问」。" + (speechTiming.isEmpty ? "" : "\n上次语音：\(speechTiming)"))
       }
 
       Section {

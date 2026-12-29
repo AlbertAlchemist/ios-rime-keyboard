@@ -23,7 +23,7 @@ struct SpeechEngineView: View {
     .onChange(of: engine) { SpeechSettings.engine = $0 }
     .task(id: language) { await refresh() }
     Text(engine.note).font(.footnote).foregroundColor(.secondary)
-    if engine == .apple {
+    if engine != .siliconflow {
       Picker("说的语言", selection: $language) {
         ForEach(SpeechLanguage.allCases, id: \.self) { Text($0.title) }
       }

@@ -31,11 +31,15 @@ public final class VoiceInput: ObservableObject {
   /// 还在说的时候，到目前为止识别出的文字；空串表示撤掉
   var onPartial: ((String) -> Void)?
   var transcribe: (Data) async throws -> String = { try await AssistantClient().transcribe(wav: AssistantClient.wav(pcm: AssistantClient.trimmed(pcm: $0))) }
-  /// 苹果本地识别，收着录音实时出字；nil 表示用硅基流动
+  /// 苹果本地识别，收着录音实时出字；nil 表示只用硅基流动
   var liveRecognizer: () -> LiveRecognizer? = {
-    guard SpeechSettings.engine == .apple, AppleSpeech.isSupported else { return nil }
+    guard SpeechSettings.engine != .siliconflow, AppleSpeech.isSupported else { return nil }
     return { try await AppleSpeech.recognize($0, onPartial: $1) }
   }
+  /// 苹果出字，松手后换成硅基流动的结果
+  var finishesInCloud: () -> Bool = { SpeechSettings.engine == .both }
+  /// 松手后最多等硅基流动几秒，说得长就多等一点
+  var cloudWait: (_ seconds: Double) -> Double = { 3 + $0 / 20 }
   var hasKey: () -> Bool = { !AssistantSettings.apiKey.isEmpty }
 
   typealias LiveRecognizer = (AsyncStream<Data>, @escaping @MainActor (String) -> Void) async throws -> String
@@ -52,6 +56,8 @@ public final class VoiceInput: ObservableObject {
   private var live: (task: Task<String, Error>, feed: AsyncStream<Data>.Continuation)?
   /// 苹果本地这次没用上的原因
   private var liveProblem: String?
+  /// 松手后送去硅基流动的整段录音
+  private var cloud: Task<String, Error>?
 
   /// 边说边识别：每次把到目前为止的整段送去识别，后面的结果会改正前面的
   private var draft: (task: Task<String, Error>, bytes: Int)?
@@ -93,7 +99,8 @@ public final class VoiceInput: ObservableObject {
     resetAudio()
     liveProblem = nil
     state = .opening
-    if let recognizer = recognizer { listen(with: recognizer) } else { AssistantClient().warmUp() }
+    if let recognizer = recognizer { listen(with: recognizer) }
+    if recognizer == nil || (finishesInCloud() && hasKey()) { AssistantClient().warmUp() }
     microphone.start()
   }
 
@@ -138,6 +145,8 @@ public final class VoiceInput: ObservableObject {
   private func resetAudio() {
     live?.task.cancel()
     live = nil
+    cloud?.cancel()
+    cloud = nil
     draft?.task.cancel()
     draft = nil
     drafted = nil
@@ -245,6 +254,7 @@ public final class VoiceInput: ObservableObject {
         try? await Task.sleep(nanoseconds: 5_000_000_000)
         live.task.cancel()
       }
+      if finishesInCloud(), hasKey() { return finishInCloud(live.task) }
     }
     request = Task { [weak self] in
       do {
@@ -273,12 +283,72 @@ public final class VoiceInput: ObservableObject {
     }
   }
 
+  /// 苹果已经出了字，再等硅基流动的结果来替换；没网、出错、太慢就留下苹果的
+  private func finishInCloud(_ apple: Task<String, Error>) {
+    let audio = audio, transcribe = transcribe
+    let limit = cloudWait(Double(audio.count) / Double(Self.bytesPerSecond))
+    let cloud = Task { try await transcribe(audio) }
+    self.cloud = cloud
+    request = Task { [weak self] in
+      let reply = await Self.result(of: cloud, within: limit)
+      guard !Task.isCancelled else { return }
+      if case .success(let text)? = reply, Self.hasWords(text) {
+        self?.deliver(text, by: "苹果出字，硅基流动定稿")
+        return
+      }
+      let problem: String
+      switch reply {
+      case nil: problem = "太慢"
+      case .success: problem = "没听到说话"
+      case .failure(let error): problem = error.localizedDescription
+      }
+      var text = (try? await apple.value) ?? ""
+      guard !Task.isCancelled else { return }
+      if text.isEmpty { text = self?.drafted?.text ?? "" }
+      if !text.isEmpty {
+        self?.deliver(text, by: "苹果本地，硅基流动没用上：\(problem)")
+        return
+      }
+      // 苹果什么都没认出来，只能等硅基流动
+      let late = await cloud.result
+      guard !Task.isCancelled, let self = self else { return }
+      if case .success(let text) = late, Self.hasWords(text) { return self.deliver(text, by: SpeechEngine.siliconflow.title) }
+      self.discard()
+      if case .failure(let error) = late, !Self.isEmpty(error) {
+        self.state = .failed(Self.reason(error), needsApp: false)
+      } else {
+        self.state = .failed("没听到说话", needsApp: false)
+      }
+    }
+  }
+
+  private static func isEmpty(_ error: Error) -> Bool {
+    if case AssistantError.empty = error { return true }
+    return false
+  }
+
+  /// 只有标点不算听到了
+  private static func hasWords(_ text: String) -> Bool { text.contains { $0.isLetter || $0.isNumber } }
+
+  /// 等一段时间，没等到就是 nil；那个任务不会被取消
+  private static func result(of task: Task<String, Error>, within seconds: Double) async -> Result<String, Error>? {
+    let (stream, first) = AsyncStream<Result<String, Error>?>.makeStream()
+    let answer = Task { first.yield(await task.result) }
+    let timer = Task {
+      try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
+      first.yield(nil)
+    }
+    defer { answer.cancel(); timer.cancel() }
+    for await result in stream { return result }
+    return nil
+  }
+
   private static func reason(_ error: Error) -> String {
     error is CancellationError ? "识别超时" : error.localizedDescription
   }
 
-  private func deliver(_ text: String) {
-    let engine = liveProblem.map { "硅基流动，苹果本地没用上：\($0)" } ?? (live == nil ? SpeechEngine.siliconflow : .apple).title
+  private func deliver(_ text: String, by source: String? = nil) {
+    let engine = source ?? liveProblem.map { "硅基流动，苹果本地没用上：\($0)" } ?? (live == nil ? SpeechEngine.siliconflow : .apple).title
     AssistantSettings.speechTiming = String(format: "说了 %.1f 秒，松手后等了 %.1f 秒", Double(audio.count) / Double(Self.bytesPerSecond), Date().timeIntervalSince(released)) + "（\(engine)）"
     drafted = nil
     resetAudio()

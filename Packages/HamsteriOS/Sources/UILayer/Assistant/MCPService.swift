@@ -82,7 +82,7 @@ public final class MCPService: ObservableObject {
     .text("translateModel", { AssistantSettings.translateModel }, { AssistantSettings.translateModel = $0 }),
     .text("speechModel", { AssistantSettings.speechModel }, { AssistantSettings.speechModel = $0 }),
     .text("translateTarget", options: TranslateTarget.allCases.map(\.rawValue), { AssistantSettings.translateTarget }, { AssistantSettings.translateTarget = $0 }),
-    .text("speechEngine", options: SpeechEngine.allCases.map(\.rawValue), { SpeechSettings.engine.rawValue }, { SpeechSettings.engine = SpeechEngine(rawValue: $0) ?? .apple }),
+    .text("speechEngine", options: SpeechEngine.allCases.map(\.rawValue), { SpeechSettings.engine.rawValue }, { SpeechSettings.engine = SpeechEngine(rawValue: $0) ?? .both }),
     .text("speechLanguage", options: SpeechLanguage.allCases.map(\.rawValue), { SpeechSettings.language.rawValue }, { SpeechSettings.language = SpeechLanguage(rawValue: $0) ?? .chinese }),
     .flag("streamsSpeech", { AssistantSettings.streamsSpeech }, { AssistantSettings.streamsSpeech = $0 }),
     .flag("holdSpaceToTalk", { AssistantSettings.holdSpaceToTalk }, { AssistantSettings.holdSpaceToTalk = $0 }),

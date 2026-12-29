@@ -25,6 +25,7 @@ final class VoiceInputLiveTest: XCTestCase {
     voice.onText = { [unowned self] in result = $0 }
     voice.transcribe = { [unowned self] in uploads.append($0.count); return "云端" }
     voice.hasKey = { true }
+    voice.finishesInCloud = { false }
   }
 
   /// failAt：收到第几段时出错；final：松手后给的全文，nil 表示一直不给，空串表示没听到
@@ -152,11 +153,111 @@ final class VoiceInputLiveTest: XCTestCase {
     XCTAssertEqual(uploads, [])
   }
 
+  /// 苹果出字，松手后换成硅基流动的
+  func testCloudFinishes() async {
+    voice.finishesInCloud = { true }
+    use()
+    voice.beginForTesting()
+    await speak(4)
+    XCTAssertEqual(partials.last, "第4段")
+    XCTAssertEqual(uploads, [], "说话时不发录音")
+    voice.finish()
+    await pause()
+    XCTAssertEqual(uploads, [4 * 3200])
+    XCTAssertEqual(result, "云端")
+    XCTAssertEqual(voice.state, .idle)
+    XCTAssertTrue(AssistantSettings.speechTiming.contains("硅基流动定稿"))
+  }
+
+  /// 没网、太慢、只听到标点、没有 Key：都留下苹果的
+  func testKeepsAppleWithoutCloud() async {
+    voice.finishesInCloud = { true }
+    voice.cloudWait = { _ in 0.05 }
+    let answers: [(Data) async throws -> String] = [
+      { _ in throw Broken() },
+      { _ in try await Task.sleep(nanoseconds: 60_000_000_000); return "云端" },
+      { _ in "。" },
+    ]
+    for (answer, note) in zip(answers, ["坏了", "太慢", "没听到说话"]) {
+      result = nil
+      voice.transcribe = answer
+      use()
+      voice.beginForTesting()
+      await speak(4)
+      voice.finish()
+      await pause()
+      await pause()
+      XCTAssertEqual(result, "全文", note)
+      XCTAssertEqual(voice.state, .idle)
+      XCTAssertTrue(AssistantSettings.speechTiming.contains(note), AssistantSettings.speechTiming)
+    }
+
+    voice.hasKey = { false }
+    voice.transcribe = { [unowned self] in uploads.append($0.count); return "云端" }
+    result = nil
+    use()
+    voice.beginForTesting()
+    await speak(4)
+    voice.finish()
+    await pause()
+    XCTAssertEqual(result, "全文")
+    XCTAssertEqual(uploads, [])
+  }
+
+  /// 苹果什么都没认出来：多等一会儿硅基流动。两边都没有才说没听到
+  func testCloudWhenAppleHearsNothing() async {
+    voice.finishesInCloud = { true }
+    voice.cloudWait = { _ in 0.02 }
+    voice.transcribe = { _ in try await Task.sleep(nanoseconds: 60_000_000); return "云端" }
+    use(final: "")
+    voice.beginForTesting()
+    await speak(4)
+    voice.finish()
+    await pause()
+    await pause()
+    XCTAssertEqual(result, "云端")
+
+    result = nil
+    voice.transcribe = { _ in throw AssistantError.empty }
+    voice.beginForTesting()
+    await speak(4)
+    voice.finish()
+    await pause()
+    XCTAssertNil(result)
+    XCTAssertEqual(voice.state, .failed("没听到说话", needsApp: false))
+  }
+
+  /// 等定稿时取消：不上屏，请求也停掉
+  func testCancelWhileCloudFinishes() async {
+    var stopped = false
+    voice.finishesInCloud = { true }
+    voice.transcribe = { _ in
+      do { try await Task.sleep(nanoseconds: 60_000_000_000) } catch { stopped = true; throw error }
+      return "云端"
+    }
+    use()
+    voice.beginForTesting()
+    await speak(4)
+    voice.finish()
+    await pause()
+    XCTAssertEqual(voice.state, .recognizing)
+    voice.cancel()
+    await pause()
+    XCTAssertTrue(stopped)
+    XCTAssertNil(result)
+    XCTAssertEqual(partials.last, "")
+    XCTAssertEqual(voice.state, .idle)
+  }
+
   func testEngineChoice() async {
     let saved = SpeechSettings.engine
     defer { SpeechSettings.engine = saved }
     UserDefaults.hamster.removeObject(forKey: "speech.engine")
-    XCTAssertEqual(SpeechSettings.engine, .apple)
+    XCTAssertEqual(SpeechSettings.engine, .both)
+    XCTAssertTrue(VoiceInput().finishesInCloud())
+    XCTAssertEqual(voice.liveRecognizer() != nil, AppleSpeech.isSupported)
+    SpeechSettings.engine = .apple
+    XCTAssertFalse(VoiceInput().finishesInCloud())
     XCTAssertEqual(voice.liveRecognizer() != nil, AppleSpeech.isSupported)
     SpeechSettings.engine = .siliconflow
     XCTAssertNil(voice.liveRecognizer())
