@@ -1,0 +1,53 @@
+diff --git a/SideStore/AppBootManager.swift b/SideStore/AppBootManager.swift
+index 67991bce..92970e7d 100644
+--- a/SideStore/AppBootManager.swift
++++ b/SideStore/AppBootManager.swift
+@@ -27,6 +27,24 @@ public final class AppBootManager {
+         set { lock.withLock { cachedNeedsSideJITPrompt = newValue } }
+     }
+     
++    private var cachedDidFinishMinimuxerCheck = false
++    private var didFinishMinimuxerCheck: Bool {
++        get { lock.withLock { cachedDidFinishMinimuxerCheck } }
++        set { lock.withLock { cachedDidFinishMinimuxerCheck = newValue } }
++    }
++
++    /// Shortcuts and background tasks can start a refresh while the app is still booting.
++    /// Without this wait the refresh fails because the pairing file has not been loaded yet.
++    public nonisolated func waitForMinimuxerCheck(timeout: TimeInterval = 12) async {
++        guard !self.didFinishMinimuxerCheck else { return }
++        let start = ProcessInfo.processInfo.systemUptime
++        while !self.didFinishMinimuxerCheck, ProcessInfo.processInfo.systemUptime - start < timeout, !Task.isCancelled {
++            try? await Task.sleep(nanoseconds: 100_000_000)
++        }
++        let waited = String(format: "%.1fs", ProcessInfo.processInfo.systemUptime - start)
++        debugLog("[AppBootManager] waitForMinimuxerCheck(): finished = \(self.didFinishMinimuxerCheck) after \(waited)")
++    }
++
+     private init() {}
+     
+ 
+@@ -128,7 +146,10 @@ public final class AppBootManager {
+         
+         async let minimuxerCheck: Void = {
+             debugLog("[AppBootManager] performBootSequence(): Minimuxer check starting")
+-            defer { debugLog("[AppBootManager] performBootSequence(): Minimuxer check completed") }
++            defer {
++                self.didFinishMinimuxerCheck = true
++                debugLog("[AppBootManager] performBootSequence(): Minimuxer check completed")
++            }
+             
+             debugLog("[AppBootManager] Migrating pairing files if needed...")
+             PairingFileManager.shared.migratePairingFilesIfNeeded()
+diff --git a/SideStore/Core/Operations/StandaloneOperations/BackgroundRefreshAppsOperation.swift b/SideStore/Core/Operations/StandaloneOperations/BackgroundRefreshAppsOperation.swift
+index 470bddba..9c19f3ea 100644
+--- a/SideStore/Core/Operations/StandaloneOperations/BackgroundRefreshAppsOperation.swift
++++ b/SideStore/Core/Operations/StandaloneOperations/BackgroundRefreshAppsOperation.swift
+@@ -54,6 +54,7 @@ final class BackgroundRefreshAppsOperation: BaseStandaloneOperation<OperationCon
+             debugLog("[BackgroundRefreshAppsOperation] execute() took: \(String(format: "%.3fs", elapsed))")
+         }
+         try await super.executePreconditionCheck(parentProgress: parentProgress)
++        await AppBootManager.shared.waitForMinimuxerCheck()
+         self.setProgress(10)
+         
+         let dbContext = self.context.dbBackgroundContext
