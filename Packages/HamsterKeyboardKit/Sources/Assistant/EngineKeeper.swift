@@ -3,7 +3,7 @@ import RimeKit
 
 /// 键盘收起后把输入引擎关掉。
 ///
-/// 这样打字记录及时存好，也不会带着词库的锁被挂起（0xDEAD10CC）。来不及关的情况见 Rime.markLocks。
+/// 这样打字记录及时存好，再复制一份给 App。来不及关就被挂起也没关系，见 TypingMemory。
 /// 收起后先等一会儿，很快又弹出来就不用重新启动。
 final class EngineKeeper {
   static let shared = EngineKeeper()
@@ -13,6 +13,9 @@ final class EngineKeeper {
   /// 还有没打完的拼音时等久一点，回来能接着打；没有就早点关，少占着锁
   var grace: TimeInterval = 10
   var shortGrace: TimeInterval = 2
+
+  /// 关掉引擎后要做的事
+  var closed: (() -> Void)?
 
   private let lock = NSLock()
   private var owner: ObjectIdentifier?
@@ -58,6 +61,7 @@ final class EngineKeeper {
         note("开始关")
         Rime.shared.shutdown()
         note("关好了")
+        closed?()
       }
     }
   }

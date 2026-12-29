@@ -981,7 +981,7 @@ private extension KeyboardInputViewController {
     rimeContext.opensEngine = true
     EngineKeeper.shared.resume(rimeContext)
     // 引擎关过了，收起前没打完的拼音已经不在了，候选栏也清掉
-    if !rimeContext.isRunning { rimeContext.reset() }
+    if !rimeContext.isRunning || rimeContext.isOutdated { rimeContext.reset() }
 
     if let maximumNumberOfCandidateWords = keyboardContext.hamsterConfiguration?.rime?.maximumNumberOfCandidateWords {
       rimeContext.setMaximumNumberOfCandidateWords(maximumNumberOfCandidateWords)

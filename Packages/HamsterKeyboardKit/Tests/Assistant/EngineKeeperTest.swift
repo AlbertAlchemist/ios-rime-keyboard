@@ -188,8 +188,9 @@ final class EngineKeeperTest: XCTestCase {
     // 查问题的记录：开、关、锁标记都在，没有打的字
     let notes = try String(contentsOf: diary, encoding: .utf8)
     print("[Diary]\n\(notes)")
-    XCTAssertTrue(notes.contains("关好了") && notes.contains(".userdb 成功"))
-    XCTAssertFalse(notes.contains("错误") || notes.contains("垟"))
+    XCTAssertTrue(notes.contains("关好了") && notes.contains("打开了"))
+    XCTAssertTrue(Rime.shared.lockMarks.contains(".userdb 成功") && !Rime.shared.lockMarks.contains("错误"))
+    XCTAssertFalse(notes.contains("垟"))
     rime.reset()
 
     // 展开的候选页：只选前半截时留着，选完就收起

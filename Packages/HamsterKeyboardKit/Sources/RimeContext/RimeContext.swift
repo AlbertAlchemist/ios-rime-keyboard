@@ -142,6 +142,11 @@ public class RimeContext {
     )
   }
 
+  /// 打字记忆放在键盘自己的目录里。App 里不用
+  var memory: TypingMemory? = Bundle.main.bundlePath.hasSuffix(".appex") ? .keyboard : nil
+  /// 引擎现在开着的那一份
+  private var memoryFolder: URL?
+
   public init() {}
 
   func setMaximumNumberOfCandidateWords(_ count: Int) {
@@ -235,13 +240,53 @@ public extension RimeContext {
   private func openEngine(hasFullAccess: Bool, asciiMode: Bool) {
     Rime.shared.exclusively {
       Rime.shared.setNotificationDelegate(self)
+      if isOutdated { Rime.shared.shutdown() }
       guard !isRunning else { return }
-      Rime.shared.start(makeTraits(hasFullAccess))
+      let began = Date()
+      let traits = makeTraits(hasFullAccess)
+      let session = hasFullAccess ? openMemory() : nil
+      if let session { traits.userDataDir = session.folder.path }
+      memoryFolder = session?.folder
+      EngineKeeper.shared.closed = saving()
+      let prepared = Date()
+      Rime.shared.start(traits)
+      if let session {
+        for file in session.snapshots {
+          let merged = Rime.shared.API().mergeUserDict(file.path)
+          EngineKeeper.shared.note("合并同步来的打字记忆：\(merged)")
+        }
+        memory?.finish(session)
+      }
       setupRimeInputSchema()
       // 收起键盘时关过引擎，接着用之前的英文和简繁
       if asciiMode { Rime.shared.asciiMode(true) }
       Rime.shared.restoreSimplifiedMode()
-      EngineKeeper.shared.note("打开了，锁标记：\(Rime.shared.lockMarks)")
+      EngineKeeper.shared.note("打开了，准备 \(Int(prepared.timeIntervalSince(began) * 1000)) 毫秒，引擎 \(Int(Date().timeIntervalSince(prepared) * 1000)) 毫秒")
+    }
+  }
+
+  private func openMemory() -> TypingMemory.Session? {
+    do { return try memory?.open() } catch {
+      // 用回共用目录里的，不耽误打字
+      EngineKeeper.shared.note("打字记忆打不开：\(error)")
+      return nil
+    }
+  }
+
+  /// 被挂起期间别的键盘进程接手过，手里的打字记忆旧了，要重新打开
+  var isOutdated: Bool {
+    guard isRunning, let memory, let memoryFolder else { return false }
+    return !memory.isCurrent(memoryFolder)
+  }
+
+  /// 引擎关掉后，把打字记忆存回共用目录给 App 用
+  private func saving() -> (() -> Void)? {
+    guard let memory, let folder = memoryFolder else { return nil }
+    return {
+      do {
+        let saved = try memory.export(folder)
+        EngineKeeper.shared.note(saved ? "打字记忆存回去了" : "打字记忆不用存")
+      } catch { EngineKeeper.shared.note("打字记忆没存回去：\(error)") }
     }
   }
 
@@ -251,7 +296,8 @@ public extension RimeContext {
     guard opensEngine else { return body() }
     EngineKeeper.shared.resume(self)
     return Rime.shared.exclusively {
-      if !isRunning { openEngine(hasFullAccess: true, asciiMode: asciiMode) }
+      if isOutdated { reset() }
+      if !isRunning || isOutdated { openEngine(hasFullAccess: true, asciiMode: asciiMode) }
       return body()
     }
   }
@@ -265,6 +311,8 @@ public extension RimeContext {
   /// RIME 部署
   /// 注意：仅可用于主 App 调用
   func deployment(configuration: inout HamsterConfiguration) throws {
+    // 配置部署到一半会重新读，先记下来
+    let keepsMemory = configuration.rime?.overrideDictFiles == false
     // 如果开启 iCloud，则先将 iCloud 下文件增量复制到 Sandbox
     if let enableAppleCloud = configuration.general?.enableAppleCloud, enableAppleCloud == true {
       let regex = configuration.general?.regexOnCopyFile ?? []
@@ -382,6 +430,7 @@ public extension RimeContext {
     // 将 Sandbox 目录下方案复制到AppGroup下
     try FileManager.syncSandboxSharedSupportDirectoryToAppGroup(override: true)
     try FileManager.syncSandboxUserDataDirectoryToAppGroup(override: true)
+    if !keepsMemory { try TypingMemory.announce(.replace) }
   }
 
   /// RIME 同步
@@ -429,6 +478,7 @@ public extension RimeContext {
     // 将 Sandbox 目录下方案复制到AppGroup下
     try FileManager.syncSandboxSharedSupportDirectoryToAppGroup(override: true)
     try FileManager.syncSandboxUserDataDirectoryToAppGroup(override: true)
+    try TypingMemory.announce(configuration.rime?.overrideDictFiles == false ? .merge : .replace)
   }
 
   /// RIME 重置
@@ -468,6 +518,7 @@ public extension RimeContext {
     // 部署后将方案copy至AppGroup下供keyboard使用
     try FileManager.syncSandboxSharedSupportDirectoryToAppGroup(override: true)
     try FileManager.syncSandboxUserDataDirectoryToAppGroup(override: true)
+    try TypingMemory.announce(.replace)
   }
 
   var isRunning: Bool {

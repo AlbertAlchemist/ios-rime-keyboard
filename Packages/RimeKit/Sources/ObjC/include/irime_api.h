@@ -45,6 +45,8 @@ typedef uintptr_t RimeSessionId;
 
 - (BOOL)runTask:(NSString *)taskName;
 - (BOOL)syncUserData;
+/// 把同步文件（*.userdb.txt）合并进词库。要在启动后、开会话之前调用
+- (BOOL)mergeUserDict:(NSString *)snapshot;
 
 // Session management
 - (RimeSessionId)createSession;
