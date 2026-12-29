@@ -138,6 +138,13 @@ final class EngineKeeperTest: XCTestCase {
     // 收起后关掉引擎，马上又弹出来则不关
     keeper.isEnabled = true
     keeper.grace = 0.3
+    let diary = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).log")
+    let oldDiary = keeper.diary
+    keeper.diary = diary
+    defer {
+      keeper.diary = oldDiary
+      try? FileManager.default.removeItem(at: diary)
+    }
     keeper.suspend(rime)
     keeper.resume(rime)
     try await Task.sleep(nanoseconds: 700_000_000)
@@ -165,6 +172,25 @@ final class EngineKeeperTest: XCTestCase {
     XCTAssertTrue(rime.isRunning)
     XCTAssertTrue(Rime.shared.isAsciiMode())
     rime.switchEnglishChinese()
+
+    // 没有没打完的拼音，不用等满 grace
+    keeper.grace = 30
+    keeper.shortGrace = 0.3
+    keeper.suspend(rime, isComposing: false)
+    try await Task.sleep(nanoseconds: 1_200_000_000)
+    XCTAssertFalse(rime.isRunning)
+    XCTAssertEqual(openLocks, [])
+    keeper.grace = 0.3
+    rime.reset()
+    _ = rime.tryHandleInputText("n")
+    XCTAssertTrue(rime.isRunning)
+
+    // 查问题的记录：开、关、锁标记都在，没有打的字
+    let notes = try String(contentsOf: diary, encoding: .utf8)
+    print("[Diary]\n\(notes)")
+    XCTAssertTrue(notes.contains("关好了") && notes.contains(".userdb 成功"))
+    XCTAssertFalse(notes.contains("错误") || notes.contains("垟"))
+    rime.reset()
 
     // 展开的候选页：只选前半截时留着，选完就收起
     let keyboard = KeyboardContext()

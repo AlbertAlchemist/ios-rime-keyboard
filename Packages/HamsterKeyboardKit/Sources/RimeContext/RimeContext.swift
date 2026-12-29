@@ -241,6 +241,7 @@ public extension RimeContext {
       // 收起键盘时关过引擎，接着用之前的英文和简繁
       if asciiMode { Rime.shared.asciiMode(true) }
       Rime.shared.restoreSimplifiedMode()
+      EngineKeeper.shared.note("打开了，锁标记：\(Rime.shared.lockMarks)")
     }
   }
 

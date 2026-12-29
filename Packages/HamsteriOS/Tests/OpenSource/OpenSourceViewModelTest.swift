@@ -35,7 +35,7 @@ final class OpenSourceViewModelTest: XCTestCase {
 
     XCTAssertEqual(viewModel.sections.count, 2)
     let wanxiangItems = viewModel.sections[1].items
-    XCTAssertEqual(wanxiangItems.count, 3)
+    XCTAssertEqual(wanxiangItems.count, 4)
 
     XCTAssertEqual(wanxiangItems[0].name, "rime-wanxiang（万象拼音）")
     XCTAssertEqual(wanxiangItems[0].projectURL, "https://github.com/amzxyz/rime-wanxiang")
@@ -46,8 +46,12 @@ final class OpenSourceViewModelTest: XCTestCase {
     XCTAssertEqual(wanxiangItems[1].projectURL, "https://github.com/imfuxiao/wanxiang-mini")
     XCTAssertTrue(wanxiangItems[1].displaySubtitle.contains("CC BY 4.0"))
 
-    XCTAssertEqual(wanxiangItems[2].name, "万象拼音许可：CC BY 4.0")
-    XCTAssertEqual(wanxiangItems[2].projectURL, "https://creativecommons.org/licenses/by/4.0/")
+    XCTAssertEqual(wanxiangItems[2].name, "RIME-LMDG（万象语言模型）")
+    XCTAssertEqual(wanxiangItems[2].projectURL, "https://github.com/amzxyz/RIME-LMDG")
+    XCTAssertTrue(wanxiangItems[2].displaySubtitle.contains("CC BY 4.0"))
+
+    XCTAssertEqual(wanxiangItems[3].name, "万象拼音许可：CC BY 4.0")
+    XCTAssertEqual(wanxiangItems[3].projectURL, "https://creativecommons.org/licenses/by/4.0/")
   }
 
   @MainActor
@@ -61,7 +65,7 @@ final class OpenSourceViewModelTest: XCTestCase {
 
     XCTAssertEqual(rootView.tableView.style, .insetGrouped)
     XCTAssertEqual(rootView.tableView.numberOfSections, 2)
-    XCTAssertEqual(rootView.tableView.numberOfRows(inSection: 1), 3)
+    XCTAssertEqual(rootView.tableView.numberOfRows(inSection: 1), 4)
 
     let cell = rootView.tableView(
       rootView.tableView,

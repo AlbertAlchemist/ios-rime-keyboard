@@ -50,6 +50,11 @@ public class OpenSourceViewModel {
         detail: "许可协议：CC BY 4.0"
       ),
       .init(
+        name: "RIME-LMDG（万象语言模型）",
+        projectURL: "https://github.com/amzxyz/RIME-LMDG",
+        detail: "作者 amzxyz，许可协议：CC BY 4.0。由用户在「语言模型」里自行下载，没有改动。"
+      ),
+      .init(
         name: "万象拼音许可：CC BY 4.0",
         projectURL: ccBy40LicenseURL
       ),

@@ -7,6 +7,7 @@
 
 import Foundation
 import HamsterKeyboardKit
+import HamsterKit
 import OSLog
 import ProgressHUD
 import ZIPFoundation
@@ -106,6 +107,9 @@ public class BackupViewModel {
     // copy 当前输入方案
     try FileManager.copyDirectory(override: true, src: FileManager.sandboxSharedSupportDirectory, dst: FileManager.tempSharedSupportDirectory)
     try FileManager.copyDirectory(override: true, src: FileManager.sandboxUserDataDirectory, dst: FileManager.tempUserDataDirectory)
+    // 万象模型能重新下载，不放进备份；备份里的设置也一并还原，恢复后开关是关着的
+    try WanxiangModel.turnOff(in: FileManager.tempUserDataDirectory)
+    try? FileManager.default.removeItem(at: FileManager.tempUserDataDirectory.appendingPathComponent(WanxiangModel.file))
 
     // 读取 UI 操作产生的配置，并保存至备份文件夹
     if let appConfig = try? HamsterConfigurationRepositories.shared.loadAppConfigurationFromUserDefaults() {

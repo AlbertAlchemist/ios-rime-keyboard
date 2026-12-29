@@ -2,7 +2,7 @@
 //  KeyboardPreviewViewController.swift
 //
 //  只在调试版里有：把键盘直接放进 App 里显示，给云端自动截图用。
-//  启动参数 -preview keys|typing|commit|expand|busy|numbers|more|edit|clipboard|translate|voice|emoji|assistant|toolbar|custom|custom-more|live|live-send|live-style|debug|correction|typo|area|mcp
+//  启动参数 -preview keys|typing|commit|expand|busy|numbers|more|edit|clipboard|translate|voice|emoji|assistant|toolbar|custom|custom-more|live|live-send|live-style|debug|correction|typo|area|mcp|language|language-on|language-off
 //
 
 #if DEBUG
@@ -36,12 +36,14 @@ public final class KeyboardPreviewViewController: UIViewController {
   override public func viewDidLoad() {
     super.viewDidLoad()
     view.backgroundColor = .systemBackground
-    if ["assistant", "toolbar", "debug", "correction", "mcp"].contains(name) {
-      let page = UINavigationController(rootViewController: name == "toolbar" ? ToolbarItemsViewController() : name == "debug" ? LiveStyleViewController() : name == "correction" ? KeyCorrectionViewController() : name == "mcp" ? MCPViewController() : AssistantSettingsViewController())
+    if ["assistant", "toolbar", "debug", "correction", "mcp", "language", "language-on", "language-off"].contains(name) {
+      let page = UINavigationController(rootViewController: name == "toolbar" ? ToolbarItemsViewController() : name == "debug" ? LiveStyleViewController() : name == "correction" ? KeyCorrectionViewController() : name == "mcp" ? MCPViewController() : name.hasPrefix("language") ? LanguageModelViewController() : AssistantSettingsViewController())
       addChild(page)
       page.view.frame = view.bounds
       view.addSubview(page.view)
       page.didMove(toParent: self)
+      // 自动测试真的开关一次
+      if name.hasPrefix("language-") { Task { await LanguageModelSwitch.shared.set(name == "language-on") } }
       return
     }
     textView.font = .systemFont(ofSize: 20)
@@ -84,7 +86,7 @@ public final class KeyboardPreviewViewController: UIViewController {
 
   override public func viewDidAppear(_ animated: Bool) {
     super.viewDidAppear(animated)
-    guard !["assistant", "toolbar", "debug", "correction", "mcp"].contains(name) else { return }
+    guard !["assistant", "toolbar", "debug", "correction", "mcp", "language", "language-on", "language-off"].contains(name) else { return }
     textView.becomeFirstResponder()
     DispatchQueue.main.asyncAfter(deadline: .now() + 4) { [weak self] in self?.act() }
   }

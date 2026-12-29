@@ -81,11 +81,17 @@ public class Rime {
   private func markLocks() {
     guard let folder = traits?.userDataDir,
           let items = try? FileManager.default.contentsOfDirectory(atPath: folder) else { return }
+    var results: [String] = []
     for item in items where item.hasSuffix(".userdb") {
       var value: UInt8 = 0xFF
-      setxattr("\(folder)/\(item)/LOCK", Self.suspendAttribute, &value, 1, 0, 0)
+      let failed = setxattr("\(folder)/\(item)/LOCK", Self.suspendAttribute, &value, 1, 0, 0) != 0
+      results.append(failed ? "\(item) 错误 \(errno)" : "\(item) 成功")
     }
+    lockMarks = results.joined(separator: "，")
   }
+
+  /// 上一次加标记的结果，查问题用
+  public private(set) var lockMarks = ""
 
   static let suspendAttribute = "com.apple.runningboard.can-suspend-locked"
 

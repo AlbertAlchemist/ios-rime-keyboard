@@ -157,6 +157,14 @@ public class SettingsViewModel: ObservableObject {
           }
         ),
         .init(
+          icon: UIImage(systemName: "text.badge.checkmark")!,
+          text: "语言模型",
+          accessoryType: .disclosureIndicator,
+          navigationAction: { [unowned self] in
+            self.mainViewModel.subViewSubject.send(.languageModel)
+          }
+        ),
+        .init(
           icon: UIImage(systemName: "arrow.triangle.2.circlepath")!,
           text: "自动更新",
           accessoryType: .disclosureIndicator,

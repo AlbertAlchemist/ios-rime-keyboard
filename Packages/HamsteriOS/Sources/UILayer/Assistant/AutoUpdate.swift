@@ -33,7 +33,7 @@ public final class AutoUpdate: ObservableObject {
 
   /// 打开 App、快捷指令、系统后台都走这里：满一个月，而且连着 Wi-Fi 才查
   public func runIfDue() async {
-    guard !isRunning, !UserDefaults.standard.isFirstRunning else { return }
+    guard !isRunning, !LanguageModelSwitch.shared.isBusy, !UserDefaults.standard.isFirstRunning else { return }
     recover()
     guard AssistantSettings.updatesFrost || AssistantSettings.updatesModels,
           Date().timeIntervalSince(AssistantSettings.lastUpdateCheck) > Self.interval, Self.hasWiFi() else { return }
@@ -41,7 +41,7 @@ public final class AutoUpdate: ObservableObject {
   }
 
   public func run() async {
-    guard !isRunning else { return }
+    guard !isRunning, !LanguageModelSwitch.shared.isBusy else { return }
     isRunning = true
     defer { isRunning = false }
     var notes: [String] = [], failed = false
@@ -61,7 +61,7 @@ public final class AutoUpdate: ObservableObject {
   }
 
   /// 开着 VPN 时系统只说“走 VPN”，所以直接看 Wi-Fi 网卡有没有地址
-  private static func hasWiFi() -> Bool {
+  static func hasWiFi() -> Bool {
     var list: UnsafeMutablePointer<ifaddrs>?
     guard getifaddrs(&list) == 0 else { return false }
     defer { freeifaddrs(list) }
@@ -107,7 +107,7 @@ public final class AutoUpdate: ObservableObject {
     } catch { Logger.statistics.error("frost recover error: \(error)") }
   }
 
-  private func deploy() throws {
+  func deploy() throws {
     let container = HamsterAppDependencyContainer.shared
     var configuration = container.configuration
     // 部署会拿 App 里的副本盖掉键盘的，所以不管开关怎么设，都先把键盘里的打字记录取回来
@@ -120,7 +120,8 @@ public final class AutoUpdate: ObservableObject {
   }
 
   /// 真的打一次字
-  private func works() -> Bool {
+  func works() -> Bool {
+    guard usesFrost else { return true }
     Rime.shared.start(Rime.createTraits(sharedSupportDir: FileManager.sandboxSharedSupportDirectory.path, userDataDir: folder.path))
     defer { Rime.shared.shutdown() }
     Rime.shared.createSession()

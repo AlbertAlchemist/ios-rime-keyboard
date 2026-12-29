@@ -48,6 +48,9 @@ public enum SettingsSubView: String {
   /// 按键纠错页面
   case keyCorrection
 
+  /// 语言模型页面
+  case languageModel
+
   /// 自动更新页面
   case autoUpdate
 

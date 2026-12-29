@@ -165,6 +165,8 @@ extension MainViewController {
       presentViewController(ToolbarItemsViewController())
     case .keyCorrection:
       presentViewController(KeyCorrectionViewController())
+    case .languageModel:
+      presentViewController(LanguageModelViewController())
     case .autoUpdate:
       presentViewController(AutoUpdateViewController())
     case .mcp:

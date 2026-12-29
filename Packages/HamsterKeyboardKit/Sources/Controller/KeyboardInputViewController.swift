@@ -57,7 +57,7 @@ open class KeyboardInputViewController: UIInputViewController, KeyboardControlle
       .receive(on: DispatchQueue.main)
       .sink { [weak self] _ in
         guard let self = self else { return }
-        EngineKeeper.shared.suspend(self.rimeContext)
+        EngineKeeper.shared.suspend(self.rimeContext, isComposing: !self.rimeContext.userInputKey.isEmpty)
       }
       .store(in: &cancellables)
     center.publisher(for: .NSExtensionHostWillEnterForeground)
@@ -108,7 +108,7 @@ open class KeyboardInputViewController: UIInputViewController, KeyboardControlle
 
   override open func viewDidDisappear(_ animated: Bool) {
     super.viewDidDisappear(animated)
-    EngineKeeper.shared.suspend(rimeContext)
+    EngineKeeper.shared.suspend(rimeContext, isComposing: !rimeContext.userInputKey.isEmpty)
   }
 
   // MARK: - 边打边译
