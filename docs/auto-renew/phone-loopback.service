@@ -1,0 +1,13 @@
+[Unit]
+Description=Phone loopback rules for app re-signing
+After=network-pre.target tailscaled.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/sbin/nft -f /etc/phone-loopback/rules.nft
+ExecStop=-/usr/sbin/nft delete table ip phone_loopback
+ExecStop=-/usr/sbin/nft delete table ip phone_loopback_nat
+
+[Install]
+WantedBy=multi-user.target

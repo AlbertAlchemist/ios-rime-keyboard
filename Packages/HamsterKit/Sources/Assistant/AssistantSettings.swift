@@ -81,6 +81,36 @@ public enum AssistantSettings {
     set { store.set(newValue, forKey: "assistant.usesAppleHaptics") }
   }
 
+  // MARK: - 每月自动更新
+
+  public static var updatesFrost: Bool {
+    get { flag("update.frost", default: true) }
+    set { store.set(newValue, forKey: "update.frost") }
+  }
+
+  public static var updatesModels: Bool {
+    get { flag("update.models", default: true) }
+    set { store.set(newValue, forKey: "update.models") }
+  }
+
+  /// 上次检查成功的时间
+  public static var lastUpdateCheck: Date {
+    get { Date(timeIntervalSince1970: store.double(forKey: "update.last")) }
+    set { store.set(newValue.timeIntervalSince1970, forKey: "update.last") }
+  }
+
+  /// 上次检查的结果，给人看
+  public static var updateNote: String {
+    get { text("update.note", default: "") }
+    set { store.set(newValue, forKey: "update.note") }
+  }
+
+  /// 出现在免费名单里过的模型
+  public static var knownFreeModels: Set<String> {
+    get { Set((store.stringArray(forKey: "update.knownModels") ?? []) + [defaultTranslateModel, defaultSpeechModel]) }
+    set { store.set(newValue.sorted(), forKey: "update.knownModels") }
+  }
+
   /// 边说边出字：说话时反复识别已经录到的部分
   public static var streamsSpeech: Bool {
     get { flag("assistant.streamsSpeech", default: true) }

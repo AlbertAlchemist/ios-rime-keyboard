@@ -1,0 +1,3 @@
+Resources/rime-addon/** text eol=lf
+scripts/* text eol=lf
+docs/auto-renew/* text eol=lf

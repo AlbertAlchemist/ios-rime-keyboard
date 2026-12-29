@@ -1,0 +1,25 @@
+# 手机发往 10.7.0.1 的流量转回手机自己（SideStore 续签用）
+# PHONE：Loon 里 Tailscale 节点的地址，重新授权后可能会变；ME：这台服务器的 Tailscale 地址（tailscale ip -4）
+# 做法参考 github.com/huchunju1/baristore-loopback
+define PHONE = 100.x.x.x
+define ME = 100.y.y.y
+table ip phone_loopback
+delete table ip phone_loopback
+table ip phone_loopback_nat
+delete table ip phone_loopback_nat
+table ip phone_loopback {
+  chain pre {
+    type filter hook prerouting priority raw; policy accept;
+    ip daddr 10.7.0.1 meta l4proto udp counter ip daddr set ip saddr ip saddr set 10.7.0.1 @nh,208,16 set @nh,160,16 @nh,160,16 set @nh,176,16 @nh,176,16 set @nh,208,16 @nh,208,16 set 0 meta mark set 0 notrack
+  }
+}
+table ip phone_loopback_nat {
+  chain pre {
+    type nat hook prerouting priority dstnat; policy accept;
+    iifname "tailscale0" ip saddr $PHONE ip daddr 10.7.0.1 meta l4proto tcp counter dnat to $PHONE
+  }
+  chain post {
+    type nat hook postrouting priority srcnat - 5; policy accept;
+    oifname "tailscale0" ip daddr $PHONE ct status dnat counter snat to $ME
+  }
+}

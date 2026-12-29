@@ -101,8 +101,10 @@ public class CandidateWordsCollectionView: UICollectionView {
   func combine() {
     self.rimeContext.$suggestions
       .receive(on: DispatchQueue.main)
-      .sink { [weak self] suggestions in
+      .sink { [weak self] _ in
         guard let self = self else { return }
+        // 晚一拍才收到，这时候选词可能又变了，要看现在的，否则会滚动到不存在的位置而崩溃
+        let suggestions = self.rimeContext.suggestions
         self.reloadData()
         if self.currentUserInputKey != self.rimeContext.userInputKey {
           self.currentUserInputKey = self.rimeContext.userInputKey
@@ -195,6 +197,10 @@ extension CandidateWordsCollectionView: UICollectionViewDelegate {
     // 用于触发反馈
     actionHandler.handle(.press, on: .character(""))
     self.rimeContext.selectSuggestion(at: indexPath.item)
+    // 拼音全部选完就收起展开的候选页。后面还会出联想词，不能等候选词变空
+    if rimeContext.userInputKey.isEmpty, !keyboardContext.candidatesViewState.isCollapse() {
+      keyboardContext.candidatesViewState = .collapse
+    }
   }
 
   public func collectionView(_ collectionView: UICollectionView, didHighlightItemAt indexPath: IndexPath) {

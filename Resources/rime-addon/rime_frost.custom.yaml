@@ -1,0 +1,17 @@
+# 在白霜拼音上加：英文补全和记忆、上屏后的联想、诗词接龙、更多表情
+patch:
+  "switches/@0/reset": 0
+  "switches/@0/states": [ CN, EN ]
+  "engine/processors/@before 0": lua_processor@*predict_processor
+  "engine/processors/@before 1": lua_processor@*en_mode_processor
+  "engine/processors/@next": lua_processor@*predict_tail
+  "engine/segmentors/@before 0": lua_segmentor@*en_mode_segmentor
+  "engine/translators/@before 0": lua_translator@*en_mode_translator
+  "engine/filters/@before 0": lua_filter@*en_mode_filter
+  "engine/filters/@before 1": lua_filter@*poem_filter
+  "switches/@4/reset": 1
+  "switches/@next":
+    name: prediction
+    states: [ " ", " " ]
+    reset: 1
+  "emoji/opencc_config": emoji_plus.json

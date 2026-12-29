@@ -1,0 +1,6 @@
+# 只启用全拼，部署快。要双拼、九键等，把 default.yaml 里的方案名加到这里再重新部署
+patch:
+  "menu/page_size": 8
+  schema_list:
+    - {schema: rime_frost}
+    - {schema: melt_eng}

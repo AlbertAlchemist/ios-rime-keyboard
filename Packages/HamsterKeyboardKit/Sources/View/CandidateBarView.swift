@@ -5,6 +5,7 @@
 //  Created by morse on 2023/8/19.
 //
 
+import Combine
 import HamsterKit
 import HamsterUIKit
 import UIKit
@@ -30,6 +31,7 @@ public class CandidateBarView: NibLessView {
   private var keyboardContext: KeyboardContext
   private var rimeContext: RimeContext
   private var userInterfaceStyle: UIUserInterfaceStyle
+  private var subscriptions = Set<AnyCancellable>()
 
   /// 拼音Label
   lazy var phoneticLabel: UILabel = {
@@ -126,6 +128,15 @@ public class CandidateBarView: NibLessView {
     super.init(frame: .zero)
 
     setupContentView()
+
+    // 不是点箭头收起的时候，箭头也要跟着变
+    keyboardContext.$candidatesViewState
+      .receive(on: DispatchQueue.main)
+      .sink { [weak self] state in
+        guard let self = self else { return }
+        self.stateImageView.image = self.stateImage(state)
+      }
+      .store(in: &subscriptions)
   }
 
   func setupContentView() {
@@ -229,9 +240,7 @@ public class CandidateBarView: NibLessView {
   }
 
   @objc func changeState() {
-    let state: State = keyboardContext.candidatesViewState.isCollapse() ? .expand : .collapse
-    stateImageView.image = stateImage(state)
-    keyboardContext.candidatesViewState = state
+    keyboardContext.candidatesViewState = keyboardContext.candidatesViewState.isCollapse() ? .expand : .collapse
   }
 
   // 状态图片

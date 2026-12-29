@@ -9,6 +9,7 @@
 import Combine
 import HamsterKit
 import OSLog
+import RimeKit
 import UIKit
 
 /**
@@ -44,6 +45,26 @@ open class KeyboardInputViewController: UIInputViewController, KeyboardControlle
     // KeyboardUrlOpener.shared.controller = self
     setupCombineRIMEInput()
     setupTranslator()
+    observeHost()
+  }
+
+  /// 键盘还开着就切走 App 时，也要在被挂起前关掉引擎
+  private func observeHost() {
+    let center = NotificationCenter.default
+    center.publisher(for: .NSExtensionHostDidEnterBackground)
+      .receive(on: DispatchQueue.main)
+      .sink { [weak self] _ in
+        guard let self = self else { return }
+        EngineKeeper.shared.suspend(self.rimeContext)
+      }
+      .store(in: &cancellables)
+    center.publisher(for: .NSExtensionHostWillEnterForeground)
+      .receive(on: DispatchQueue.main)
+      .sink { [weak self] _ in
+        guard let self = self, self.viewIfLoaded?.window != nil else { return }
+        self.setupRIME()
+      }
+      .store(in: &cancellables)
   }
 
   override open func viewWillAppear(_ animated: Bool) {
@@ -79,6 +100,11 @@ open class KeyboardInputViewController: UIInputViewController, KeyboardControlle
     keyboardContext.handwriting.close()
     keyboardContext.translator.suspend()
     styleTask?.cancel()
+  }
+
+  override open func viewDidDisappear(_ animated: Bool) {
+    super.viewDidDisappear(animated)
+    EngineKeeper.shared.suspend(rimeContext)
   }
 
   // MARK: - 边打边译
@@ -947,43 +973,28 @@ private extension KeyboardInputViewController {
    RIME 引擎设置
    */
   func setupRIME() {
-    // 异步 RIME 引擎启动
-    Task.detached { [unowned self] in
-//      if await rimeContext.isRunning {
-//        Logger.statistics.debug("shutdown rime engine")
-//        // 这里关闭引擎是为了使 RIME 内存中的自造词落盘。
-//        await shutdownRIME()
-//      }
+    let rimeContext = self.rimeContext
+    rimeContext.opensEngine = true
+    EngineKeeper.shared.resume(rimeContext)
+    // 引擎关过了，收起前没打完的拼音已经不在了，候选栏也清掉
+    if !rimeContext.isRunning { rimeContext.reset() }
 
-      // 检测是否需要覆盖 RIME 目录
-      // let overrideRimeDirectory = UserDefaults.hamster.overrideRimeDirectory
+    if let maximumNumberOfCandidateWords = keyboardContext.hamsterConfiguration?.rime?.maximumNumberOfCandidateWords {
+      rimeContext.setMaximumNumberOfCandidateWords(maximumNumberOfCandidateWords)
+    }
+    if let swipePaging = keyboardContext.hamsterConfiguration?.toolbar?.swipePaging {
+      rimeContext.setUseContextPaging(swipePaging == false)
+    }
 
-      // 检测对 appGroup 路径下是否有写入权限，如果没有写入权限，则需要将 appGroup 下文件复制到键盘的 Sandbox 路径下
-//      if await !self.hasFullAccess {
-//        do {
-//          try FileManager.syncAppGroupUserDataDirectoryToSandbox(override: overrideRimeDirectory)
-//
-//          // 注意：如果没有开启键盘完全访问权限，则无权对 UserDefaults.hamster 写入
-//          UserDefaults.hamster.overrideRimeDirectory = false
-//        } catch {
-//          Logger.statistics.error("FileManager.syncAppGroupUserDataDirectoryToSandbox(override: \(overrideRimeDirectory)) error: \(error.localizedDescription)")
-//        }
-//      }
-
-      guard await !rimeContext.isRunning else { return }
-
-      if let maximumNumberOfCandidateWords = await keyboardContext.hamsterConfiguration?.rime?.maximumNumberOfCandidateWords {
-        await rimeContext.setMaximumNumberOfCandidateWords(maximumNumberOfCandidateWords)
-      }
-
-      if let swipePaging = await keyboardContext.hamsterConfiguration?.toolbar?.swipePaging {
-        await rimeContext.setUseContextPaging(swipePaging == false)
-      }
-
+    // 在后台启动，键盘先显示出来。这时打字会等它启动完
+    let simplifiedModeKey = self.simplifiedModeKey
+    Task.detached {
       await rimeContext.start(hasFullAccess: true)
-
-      let simplifiedModeKey = await keyboardContext.hamsterConfiguration?.rime?.keyValueOfSwitchSimplifiedAndTraditional ?? ""
-      await rimeContext.syncTraditionalSimplifiedChineseMode(simplifiedModeKey: simplifiedModeKey)
+      Rime.shared.exclusively {
+        // 可能刚启动完键盘就收起了
+        guard Rime.shared.isRunning() else { return }
+        rimeContext.syncTraditionalSimplifiedChineseMode(simplifiedModeKey: simplifiedModeKey)
+      }
     }
   }
 

@@ -125,6 +125,17 @@ public class RimeContext {
     }
   }
 
+  /// 键盘用的，打字时引擎没开就先打开
+  var opensEngine = false
+
+  /// 引擎用的目录，测试时换成临时的
+  var makeTraits: (_ hasFullAccess: Bool) -> IRimeTraits = { hasFullAccess in
+    Rime.createTraits(
+      sharedSupportDir: FileManager.appGroupSharedSupportDirectoryURL.path,
+      userDataDir: hasFullAccess ? FileManager.appGroupUserDataDirectoryURL.path : FileManager.sandboxUserDataDirectory.path
+    )
+  }
+
   public init() {}
 
   func setMaximumNumberOfCandidateWords(_ count: Int) {
@@ -208,19 +219,34 @@ public extension RimeContext {
   /// RIME 启动
   /// 注意：仅用于键盘扩展调用
   func start(hasFullAccess: Bool) async {
-    Rime.shared.setNotificationDelegate(self)
-
-    // 启动
-    Rime.shared.start(Rime.createTraits(
-      sharedSupportDir: FileManager.appGroupSharedSupportDirectoryURL.path,
-      userDataDir: hasFullAccess ? FileManager.appGroupUserDataDirectoryURL.path : FileManager.sandboxUserDataDirectory.path
-    ))
-
-    // 设置初始输入方案
-    setupRimeInputSchema()
+    openEngine(hasFullAccess: hasFullAccess, asciiMode: await asciiMode)
 
     // 中英状态同步
     await setAsciiMode(Rime.shared.isAsciiMode())
+  }
+
+  /// 启动引擎并选好方案，中途不让别的线程插进来。已经开着就什么都不做
+  private func openEngine(hasFullAccess: Bool, asciiMode: Bool) {
+    Rime.shared.exclusively {
+      Rime.shared.setNotificationDelegate(self)
+      guard !isRunning else { return }
+      Rime.shared.start(makeTraits(hasFullAccess))
+      setupRimeInputSchema()
+      // 收起键盘时关过引擎，接着用之前的英文和简繁
+      if asciiMode { Rime.shared.asciiMode(true) }
+      Rime.shared.restoreSimplifiedMode()
+    }
+  }
+
+  /// 按键交给引擎。引擎正在启动就等它，没开就先打开
+  @MainActor
+  private func withEngine(_ body: () -> Bool) -> Bool {
+    guard opensEngine else { return body() }
+    EngineKeeper.shared.resume(self)
+    return Rime.shared.exclusively {
+      if !isRunning { openEngine(hasFullAccess: true, asciiMode: asciiMode) }
+      return body()
+    }
   }
 
   /// RIME 关闭
@@ -614,7 +640,7 @@ public extension RimeContext {
   @MainActor
   func tryHandleInputText(_ text: String) -> Bool {
     // 由rime处理全部符号
-    let handled = Rime.shared.inputKey(text)
+    let handled = withEngine { Rime.shared.inputKey(text) }
 
     // 处理失败则返回 inputText
     guard handled else { return false }
@@ -642,7 +668,7 @@ public extension RimeContext {
   @MainActor
   func tryHandleInputCode(_ code: Int32, modifier: Int32 = 0) -> Bool {
     // 由rime处理全部符号
-    let handled = Rime.shared.inputKeyCode(code, modifier: modifier)
+    let handled = withEngine { Rime.shared.inputKeyCode(code, modifier: modifier) }
     // 处理失败则返回 inputText
     guard handled else { return false }
 

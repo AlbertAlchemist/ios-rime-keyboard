@@ -1,0 +1,18 @@
+name: Free models
+# 每月核对一次免费模型名单
+on:
+  schedule: [{cron: '17 3 1 * *'}]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: python3 scripts/free-models.py
+      - run: |
+          git config user.name github-actions[bot]
+          git config user.email 41898282+github-actions[bot]@users.noreply.github.com
+          git add models.json
+          git diff --cached --quiet || { git commit -m "每月核对免费模型 [skip ci]"; git push; }

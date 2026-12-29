@@ -41,6 +41,16 @@ public class Rime {
 
   private init() {}
 
+  /// 引擎不能同时从两个线程用：键盘在后台启动它时，主线程可能已经在打字了
+  private let lock = NSRecursiveLock()
+
+  /// 独占引擎做完一组操作，期间别的线程等着
+  public func exclusively<T>(_ body: () throws -> T) rethrows -> T {
+    lock.lock()
+    defer { lock.unlock() }
+    return try body()
+  }
+
   public func API() -> IRimeAPI {
     return rimeAPI
   }
@@ -84,6 +94,8 @@ public class Rime {
   }
 
   public func start(_ traits: IRimeTraits? = nil, maintenance: Bool = false, fullCheck: Bool = false) {
+    lock.lock()
+    defer { lock.unlock() }
     if let traits = traits {
       setupRime(traits)
     }
@@ -109,6 +121,8 @@ public class Rime {
   }
 
   public func shutdown() {
+    lock.lock()
+    defer { lock.unlock() }
     rimeAPI.destroySession(session)
     session = 0
     rimeAPI.finalize()
@@ -119,12 +133,16 @@ public class Rime {
   }
 
   public func createSession() {
+    lock.lock()
+    defer { lock.unlock() }
     if !isRunning() {
       session = rimeAPI.createSession()
     }
   }
 
   public func restSession() {
+    lock.lock()
+    defer { lock.unlock() }
     rimeAPI.destroySession(session)
     session = rimeAPI.createSession()
   }
@@ -134,30 +152,43 @@ public class Rime {
   }
 
   public func simplifiedChineseMode(key: String) -> Bool {
+    // 键盘刚弹出、引擎还在启动时不等它，免得卡住界面
+    guard lock.try() else { return false }
+    defer { lock.unlock() }
     return rimeAPI.getOption(session, andOption: key)
   }
 
   public func setSimplifiedChineseMode(key: String, value: Bool) {
+    lock.lock()
+    defer { lock.unlock() }
     currentSimplifiedModeKey = key
     currentSimplifiedModeValue = value
     rimeAPI.setOption(session, andOption: key, andValue: value)
   }
 
   public func inputKey(_ key: String) -> Bool {
+    lock.lock()
+    defer { lock.unlock() }
     createSession()
     return rimeAPI.processKey(key, andSession: session)
   }
 
   public func inputKeyCode(_ keycode: Int32, modifier: Int32 = 0) -> Bool {
+    lock.lock()
+    defer { lock.unlock() }
     createSession()
     return rimeAPI.processKeyCode(keycode, modifier: modifier, andSession: session)
   }
 
   public func replaceInputKeys(_ inputKeys: String, startPos: Int, count: Int) -> Bool {
+    lock.lock()
+    defer { lock.unlock() }
     return rimeAPI.replaceInputKeys(inputKeys, withStartPos: Int32(startPos), andCount: Int32(count), andSession: session)
   }
 
   public func candidateList() -> [CandidateWord] {
+    lock.lock()
+    defer { lock.unlock() }
     let candidates = rimeAPI.getCandidateList(session)
     if candidates != nil {
       return candidates!.map {
@@ -168,18 +199,26 @@ public class Rime {
   }
 
   public func isAsciiMode() -> Bool {
+    lock.lock()
+    defer { lock.unlock() }
     return rimeAPI.getOption(session, andOption: Self.asciiModeKey)
   }
 
   public func asciiMode(_ value: Bool) {
+    lock.lock()
+    defer { lock.unlock() }
     rimeAPI.setOption(session, andOption: Self.asciiModeKey, andValue: value)
   }
 
   public func getCandidate(index: Int, count: Int) -> [IRimeCandidate] {
-    rimeAPI.getCandidateWith(Int32(index), andCount: Int32(count), andSession: session) ?? []
+    lock.lock()
+    defer { lock.unlock() }
+    return rimeAPI.getCandidateWith(Int32(index), andCount: Int32(count), andSession: session) ?? []
   }
 
   public func selectCandidate(index: Int) -> Bool {
+    lock.lock()
+    defer { lock.unlock() }
     return rimeAPI.selectCandidate(session, andIndex: Int32(index))
   }
 
@@ -191,6 +230,8 @@ public class Rime {
   // 第二页: index = 20, count = 10
   // 以此类推
   public func candidateListWithIndex(index: Int, andCount count: Int) -> [CandidateWord] {
+    lock.lock()
+    defer { lock.unlock() }
     let candidates = rimeAPI.getCandidateWith(
       Int32(index), andCount: Int32(count), andSession: session
     )
@@ -203,23 +244,41 @@ public class Rime {
   }
 
   public func getInputKeys() -> String {
+    lock.lock()
+    defer { lock.unlock() }
     return rimeAPI.getInput(session)
   }
 
   public func getCommitText() -> String {
+    lock.lock()
+    defer { lock.unlock() }
     return rimeAPI.getCommit(session)!
   }
 
   public func cleanComposition() {
+    // 键盘刚弹出、引擎还在启动时不等它，免得卡住界面
+    guard lock.try() else { return }
+    defer { lock.unlock() }
+    guard isRunning() else { return }
     rimeAPI.cleanComposition(session)
   }
 
   public func status() -> IRimeStatus {
+    lock.lock()
+    defer { lock.unlock() }
     return rimeAPI.getStatus(session)
   }
 
   public func context() -> IRimeContext {
+    lock.lock()
+    defer { lock.unlock() }
     return rimeAPI.getContext(session)
+  }
+
+  /// 重新启动后恢复之前切换过的简繁
+  public func restoreSimplifiedMode() {
+    guard !currentSimplifiedModeKey.isEmpty else { return }
+    setSimplifiedChineseMode(key: currentSimplifiedModeKey, value: currentSimplifiedModeValue)
   }
 
   public func getSchemas() -> [RimeSchema] {
@@ -229,11 +288,15 @@ public class Rime {
   }
 
   public func currentSchema() -> RimeSchema? {
+    lock.lock()
+    defer { lock.unlock() }
     let status = rimeAPI.getStatus(session)!
     return RimeSchema(schemaId: status.schemaId, schemaName: status.schemaName)
   }
 
   public func setSchema(_ schemaId: String) -> Bool {
+    lock.lock()
+    defer { lock.unlock() }
     createSession()
     currentInputSchema = schemaId
     return rimeAPI.selectSchema(session, andSchemaId: schemaId)
@@ -259,10 +322,14 @@ public class Rime {
   }
 
   public func getCaretPosition() -> Int {
-    Int(rimeAPI.getCaretPosition(session))
+    lock.lock()
+    defer { lock.unlock() }
+    return Int(rimeAPI.getCaretPosition(session))
   }
 
   public func setCaretPosition(_ position: Int) {
+    lock.lock()
+    defer { lock.unlock() }
     rimeAPI.setCaretPosition(Int32(position), withSession: session)
   }
 
@@ -274,6 +341,8 @@ public class Rime {
   }
 
   public func getStateLabel(option: String, state: Bool, abbreviated: Bool) -> String {
+    lock.lock()
+    defer { lock.unlock() }
     createSession()
     return rimeAPI.getStateLabelAbbreviated(session, optionName: option, state: state, abbreviated: abbreviated)
   }

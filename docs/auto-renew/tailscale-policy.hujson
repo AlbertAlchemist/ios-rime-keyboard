@@ -1,0 +1,10 @@
+// 加到自己 Tailscale 后台的 Access controls 里。服务器只能碰手机的续签端口，碰不到别的设备。
+{
+  "tagOwners": {"tag:loopback": ["autogroup:admin"]},
+  "grants": [
+    // 自己的设备照常互通
+    {"src": ["autogroup:member"], "dst": ["*"], "ip": ["*"]},
+    // 100.x.x.x 换成 Loon 里 Tailscale 节点的地址
+    {"src": ["tag:loopback"], "dst": ["100.x.x.x"], "ip": ["tcp:49152-65535", "udp:49152-65535"]}
+  ]
+}

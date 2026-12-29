@@ -1,0 +1,9 @@
+{
+  "translate": [
+    "tencent/Hunyuan-MT-7B"
+  ],
+  "speech": [
+    "FunAudioLLM/SenseVoiceSmall"
+  ],
+  "checked": "2026-12-29"
+}

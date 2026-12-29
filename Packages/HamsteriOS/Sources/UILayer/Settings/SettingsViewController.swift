@@ -42,6 +42,7 @@ public extension SettingsViewController {
     Task {
       do {
         try await self.settingsViewModel.loadAppData()
+        await AutoUpdate.shared.runIfDue()
       } catch {
         ProgressHUD.failed("导入数据异常", interaction: false, delay: 2)
         Logger.statistics.error("load app data error: \(error)")
