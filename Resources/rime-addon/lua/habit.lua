@@ -66,6 +66,17 @@ function M.learn(keys, word)
     if f then f:write(table.concat(out)); f:close(); M.lines = M.lines + #out end
 end
 
+-- 忘掉这些前文后面的某个词
+function M.forget(keys, word)
+    load()
+    local found = false
+    for _, key in ipairs(keys) do
+        local row = M.map[key]
+        if row and row[word] then row[word] = nil; found = true end
+    end
+    if found then save_all() end
+end
+
 -- 某个前文后面接过的词和分量
 function M.counts(key)
     load()

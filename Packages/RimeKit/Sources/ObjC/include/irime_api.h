@@ -64,6 +64,7 @@ typedef uintptr_t RimeSessionId;
                                           andSession:(RimeSessionId)session;
 - (BOOL)selectCandidate:(RimeSessionId)session andIndex:(int)index;
 - (BOOL)deleteCandidate:(RimeSessionId)session andIndex:(int)index;
+- (void)setProperty:(RimeSessionId)session name:(NSString *)name value:(NSString *)value;
 
 - (NSString *)getInput:(RimeSessionId)session;
 - (NSString *)getCommit:(RimeSessionId)session;

@@ -35,6 +35,12 @@ public class CandidateWordsCollectionView: UICollectionView {
   /// 候选栏状态
   var candidatesViewState: CandidateBarView.State
 
+  /// 长按以后整理用的，见 CandidateArranger
+  lazy var arranger = CandidateArranger(view: self)
+
+  /// 正在显示的候选。整理时先改这一份，松手才记下来
+  var items: [CandidateSuggestion] { arranger.items ?? rimeContext.suggestions }
+
   /// 当前用户输入，用来判断滚动候选栏是否滚动到首个首选字
   var currentUserInputKey: String = ""
 
@@ -78,6 +84,7 @@ public class CandidateWordsCollectionView: UICollectionView {
     let gesture = UISwipeGestureRecognizer(target: self, action: #selector(downSwipeGesture(_:)))
     gesture.direction = .down
     self.addGestureRecognizer(gesture)
+    arranger.install()
 
     combine()
   }
@@ -88,7 +95,7 @@ public class CandidateWordsCollectionView: UICollectionView {
   }
 
   @objc func downSwipeGesture(_ sender: CandidateWordsCollectionView) {
-    if candidatesViewState.isCollapse() {
+    if candidatesViewState.isCollapse(), !arranger.isActive {
       keyboardContext.candidatesViewState = .expand
     }
   }
@@ -99,10 +106,16 @@ public class CandidateWordsCollectionView: UICollectionView {
   }
 
   func combine() {
+    rimeContext.hostTouched
+      .sink { [weak self] in self?.arranger.hostTouched() }
+      .store(in: &subscriptions)
+
     self.rimeContext.$suggestions
       .receive(on: DispatchQueue.main)
       .sink { [weak self] _ in
         guard let self = self else { return }
+        // 又打字了，整理就到此为止
+        self.arranger.cancel()
         // 晚一拍才收到，这时候选词可能又变了，要看现在的，否则会滚动到不存在的位置而崩溃
         let suggestions = self.rimeContext.suggestions
         self.reloadData()
@@ -158,7 +171,7 @@ public class CandidateWordsCollectionView: UICollectionView {
 
 extension CandidateWordsCollectionView: UICollectionViewDataSource {
   public func collectionView(_ collectionView: UICollectionView, numberOfItemsInSection section: Int) -> Int {
-    rimeContext.suggestions.count
+    items.count
   }
 
   public func collectionView(_ collectionView: UICollectionView, cellForItemAt indexPath: IndexPath) -> UICollectionViewCell {
@@ -166,9 +179,10 @@ extension CandidateWordsCollectionView: UICollectionViewDataSource {
     let showIndex = toolbarConfig?.displayIndexOfCandidateWord
     let showComment = toolbarConfig?.displayCommentOfCandidateWord
     let cell = collectionView.dequeueReusableCell(withReuseIdentifier: CandidateWordCell.identifier, for: indexPath)
-    if let cell = cell as? CandidateWordCell, indexPath.item < rimeContext.suggestions.count {
-      let candidate = rimeContext.suggestions[indexPath.item]
+    if let cell = cell as? CandidateWordCell, indexPath.item < items.count {
+      let candidate = items[indexPath.item]
       cell.updateWithCandidateSuggestion(candidate, style: style, showIndex: showIndex, showComment: showComment)
+      arranger.decorate(cell, with: candidate)
     }
     return cell
   }
@@ -187,6 +201,11 @@ extension CandidateWordsCollectionView: UICollectionViewDelegate {
 //    }
 //  }
   public func collectionView(_ collectionView: UICollectionView, willDisplay cell: UICollectionViewCell, forItemAt indexPath: IndexPath) {
+    guard !arranger.isActive else {
+      // 滚出去再回来，抖动要重新开始
+      if let cell = cell as? CandidateWordCell, indexPath.item < items.count { arranger.decorate(cell, with: items[indexPath.item]) }
+      return
+    }
     if indexPath.item + 1 >= rimeContext.suggestions.count {
       rimeContext.nextPage()
     }
@@ -194,6 +213,8 @@ extension CandidateWordsCollectionView: UICollectionViewDelegate {
 
   public func collectionView(_ collectionView: UICollectionView, didSelectItemAt indexPath: IndexPath) {
     guard let _ = collectionView.cellForItem(at: indexPath) else { return }
+    // 整理时点词不上屏，和主屏幕一样
+    guard !arranger.isActive else { return }
     // 用于触发反馈
     actionHandler.handle(.press, on: .character(""))
     self.rimeContext.selectSuggestion(at: indexPath.item)
@@ -243,8 +264,8 @@ extension CandidateWordsCollectionView: UICollectionViewDelegateFlowLayout {
     let heightOfCodingArea: CGFloat = keyboardContext.enableEmbeddedInputMode ? 0 : keyboardContext.heightOfCodingArea
     let heightOfToolbar: CGFloat = keyboardContext.heightOfToolbar - heightOfCodingArea - 6
 
-    guard indexPath.item < rimeContext.suggestions.count else { return .zero }
-    let candidate = rimeContext.suggestions[indexPath.item]
+    guard indexPath.item < items.count else { return .zero }
+    let candidate = items[indexPath.item]
     let toolbarConfig = keyboardContext.hamsterConfiguration?.toolbar
     let showComment = toolbarConfig?.displayCommentOfCandidateWord ?? false
     let showIndex = toolbarConfig?.displayIndexOfCandidateWord ?? false

@@ -10,11 +10,15 @@ function P.init(env)
         predict.committed(ctx:get_commit_text(), ctx:get_option("ascii_mode"), true)
     end)
     env.update_conn = context.update_notifier:connect(function(ctx) predict.show(ctx) end)
+    env.property_conn = context.property_update_notifier:connect(function(ctx, name)
+        if name == "forget_word" then predict.unlearn(ctx, ctx:get_property(name)) end
+    end)
 end
 
 function P.fini(env)
     env.commit_conn:disconnect()
     env.update_conn:disconnect()
+    env.property_conn:disconnect()
 end
 
 function P.func(key, env)

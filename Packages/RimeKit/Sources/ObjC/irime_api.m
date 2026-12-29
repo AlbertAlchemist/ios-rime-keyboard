@@ -461,6 +461,10 @@ static RimeLeversApi *get_levers() {
   return rime_get_api()->delete_candidate(session, index);
 }
 
+- (void)setProperty:(RimeSessionId)session name:(NSString *)name value:(NSString *)value {
+  rime_get_api()->set_property(session, [name UTF8String], [value UTF8String]);
+}
+
 - (NSString *)getInput:(RimeSessionId)session {
   @autoreleasepool {
     const char *input = rime_get_api()->get_input(session);

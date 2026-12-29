@@ -68,6 +68,17 @@ function M.learn(word)
     if f then f:write(string.format("%d\t%s\t1\n", day, word)); f:close(); M.lines = M.lines + 1 end
 end
 
+-- 忘掉一个词，大小写不同的写法一起忘
+function M.forget(word)
+    load()
+    local key, found = key_of(word), false
+    local row = M.map[key:sub(1, 1)] or {}
+    for w, e in pairs(row) do
+        if e.key == key then row[w] = nil; found = true end
+    end
+    if found then save_all() end
+end
+
 -- 对以 key 开头的、用过的词调用 fn(词, 键, 分量)
 function M.each(key, fn)
     load()

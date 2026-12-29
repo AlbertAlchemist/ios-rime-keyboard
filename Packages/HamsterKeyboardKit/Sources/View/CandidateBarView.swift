@@ -51,6 +51,14 @@ public class CandidateBarView: NibLessView {
       keyboardContext: keyboardContext,
       actionHandler: actionHandler,
       rimeContext: rimeContext)
+    view.arranger.onChange = { [weak self] in
+      guard let self = self else { return }
+      // 整理时不要右边那一列，候选词铺满
+      self.controlStateView.isHidden = $0
+      NSLayoutConstraint.deactivate([$0 ? self.besideArrow : self.fullWidth])
+      NSLayoutConstraint.activate([$0 ? self.fullWidth : self.besideArrow])
+      self.layoutIfNeeded()
+    }
     view.backgroundColor = .clear
     view.translatesAutoresizingMaskIntoConstraints = false
     return view
@@ -67,6 +75,10 @@ public class CandidateBarView: NibLessView {
     view.translatesAutoresizingMaskIntoConstraints = false
     return view
   }()
+
+  /// 候选词右边留给箭头，或者一直到头
+  private lazy var besideArrow = candidatesArea.trailingAnchor.constraint(equalTo: controlStateView.leadingAnchor)
+  private lazy var fullWidth = candidatesArea.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -layoutConfig.buttonInsets.right)
 
   /// 状态图片视图
   lazy var stateImageView: UIImageView = {
@@ -173,7 +185,7 @@ public class CandidateBarView: NibLessView {
           candidatesView.topAnchor.constraint(equalTo: topAnchor),
           candidatesView.bottomAnchor.constraint(equalTo: bottomAnchor),
           candidatesView.leadingAnchor.constraint(equalTo: leadingAnchor, constant: buttonInsets.left),
-          candidatesView.trailingAnchor.constraint(equalTo: controlStateView.leadingAnchor),
+          besideArrow,
 
           controlStateView.heightAnchor.constraint(equalTo: controlStateView.widthAnchor, multiplier: 1.0),
           controlStateView.topAnchor.constraint(equalTo: topAnchor),
@@ -199,7 +211,7 @@ public class CandidateBarView: NibLessView {
           candidatesView.topAnchor.constraint(equalTo: phoneticLabel.bottomAnchor),
           candidatesView.bottomAnchor.constraint(equalTo: bottomAnchor),
           candidatesView.leadingAnchor.constraint(equalTo: leadingAnchor, constant: buttonInsets.left),
-          candidatesView.trailingAnchor.constraint(equalTo: controlStateView.leadingAnchor),
+          besideArrow,
 
           controlStateView.heightAnchor.constraint(equalTo: controlStateView.widthAnchor, multiplier: 1.0),
           controlStateView.topAnchor.constraint(equalTo: phoneticLabel.bottomAnchor),

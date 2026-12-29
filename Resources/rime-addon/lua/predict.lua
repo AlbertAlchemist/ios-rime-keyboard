@@ -231,6 +231,19 @@ function M.english_key(ctx, ch)
     M.show(ctx)
 end
 
+-- App 里点了候选词的减号：联想词忘掉「前文 → 词」，正在打的英文忘掉词频
+function M.unlearn(ctx, word)
+    word = word:match("^%s*(.-)%s*$")
+    if word == "" then return end
+    if M.on then
+        local keys = M.keys or (en.prev and { "en:" .. en.prev })
+        if keys then habit.forget(keys, word) end
+    elseif word:find("^%a[%a']*$") then
+        require("en_user").forget(word)
+        ctx:refresh_non_confirmed_composition()
+    end
+end
+
 function M.close(ctx)
     M.on, M.space, M.pending = false, false, nil
     ctx:clear()

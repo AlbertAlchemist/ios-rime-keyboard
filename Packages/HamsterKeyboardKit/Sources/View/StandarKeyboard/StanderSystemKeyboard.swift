@@ -372,5 +372,20 @@ public extension KeyboardInputViewController {
       if let chosen = keyboard.simulatePress(letter, lean: lean) { insertText(String(chosen)) }
     }
   }
+
+  /// 截图用：开始整理候选词，再把第几个拖到第几个、点第几个的减号
+  func simulateArranging(moving move: (Int, Int)? = nil, removing index: Int? = nil, finishing: Bool = false) {
+    func find(_ view: UIView) -> CandidateWordsCollectionView? {
+      view as? CandidateWordsCollectionView ?? view.subviews.lazy.compactMap(find).first
+    }
+    guard let arranger = find(view)?.arranger else { return }
+    arranger.start()
+    if let (from, to) = move, let items = arranger.items {
+      arranger.move(from, to)
+      rimeContext.pin(items[from], in: arranger.items ?? [])
+    }
+    if let index = index, let items = arranger.items { arranger.remove(items[index]) }
+    if finishing { arranger.finish() }
+  }
 }
 #endif

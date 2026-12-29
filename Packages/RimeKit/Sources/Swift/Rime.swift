@@ -246,6 +246,21 @@ public class Rime {
     return rimeAPI.selectCandidate(session, andIndex: Int32(index))
   }
 
+  /// 忘掉这个候选词学来的词频。词库里本来有的词仍在，只是回到原来的位置
+  @discardableResult
+  public func deleteCandidate(index: Int) -> Bool {
+    lock.lock()
+    defer { lock.unlock() }
+    return rimeAPI.deleteCandidate(session, andIndex: Int32(index))
+  }
+
+  /// 给输入方案里的脚本传一个值
+  public func setProperty(_ name: String, value: String) {
+    lock.lock()
+    defer { lock.unlock() }
+    rimeAPI.setProperty(session, name: name, value: value)
+  }
+
   // index: 指candidates索引, 从0开始
   // count: 指每次获取的总数量
   // 注意: 举例每页10个候选字

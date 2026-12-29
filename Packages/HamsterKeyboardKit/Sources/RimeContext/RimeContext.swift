@@ -105,6 +105,12 @@ public class RimeContext {
   @MainActor
   var typos = TypoTracker()
 
+  /// 在 App 里点了别处，整理候选词要跟着结束
+  let hostTouched = PassthroughSubject<Void, Never>()
+
+  /// 最近上屏的词，联想词的固定顺序跟着它走，见 PinnedCandidates
+  @MainActor var lastCommitted = ""
+
   /// rime option
   @MainActor @Published
   public var optionState: String? = nil
@@ -698,6 +704,7 @@ public extension RimeContext {
    */
   @MainActor
   func tryHandleInputText(_ text: String) -> Bool {
+    if let handled = selectPinned(for: text) { return handled }
     // 由rime处理全部符号
     let handled = withEngine { Rime.shared.inputKey(text) }
 
@@ -726,6 +733,7 @@ public extension RimeContext {
    */
   @MainActor
   func tryHandleInputCode(_ code: Int32, modifier: Int32 = 0) -> Bool {
+    if code == XK_space, modifier == 0, let handled = selectPinned(for: " ") { return handled }
     // 由rime处理全部符号
     let handled = withEngine { Rime.shared.inputKeyCode(code, modifier: modifier) }
     // 处理失败则返回 inputText
@@ -743,7 +751,9 @@ public extension RimeContext {
     self.rimeContext = Rime.shared.context()
     let userInputText = rimeContext?.composition?.preedit ?? ""
     // 上一次的还没来得及写进输入框时要接在后面，不能盖掉，否则打得快时整个词会丢
-    let commitText = self.commitText + Rime.shared.getCommitText()
+    let committed = Rime.shared.getCommitText()
+    if !committed.isEmpty { self.lastCommitted = committed }
+    let commitText = self.commitText + committed
     var candidates = [CandidateSuggestion]()
     if !useContextPaging {
       var highlightIndex = 0
@@ -771,7 +781,7 @@ public extension RimeContext {
     // 注意赋值顺序
     self.userInputKey = userInputText
     self.commitText = commitText
-    self.suggestions = insertCorrections(into: candidates)
+    self.suggestions = insertCorrections(into: pinned(candidates))
   }
 
   // MARK: 邻键候选
@@ -805,7 +815,7 @@ public extension RimeContext {
     return Array(candidates.prefix(1)) + extra + Array(candidates.dropFirst())
   }
 
-  private static var correctedInputKey: String { "correctedInput" }
+  static var correctedInputKey: String { "correctedInput" }
 
   /// 选候选栏里显示的第几个。换键后的候选要先把拼音改对，再选
   @MainActor
@@ -819,6 +829,15 @@ public extension RimeContext {
     selectCandidate(index: suggestion.index)
   }
 
+  /// 引擎现在给出的第一批候选，固定的词已经排好
+  @MainActor
+  func currentCandidates() -> [CandidateSuggestion] {
+    pageIndex = 0
+    let menu = Rime.shared.context().menu
+    let highlight = menu.map { Int($0.pageSize * $0.pageNo + $0.highlightedCandidateIndex) } ?? 0
+    return pinned(candidateListLimit(index: 0, highlightIndex: highlight, count: maximumNumberOfCandidateWords))
+  }
+
   /// 分页：下一页
   @MainActor
   func nextPage() {
@@ -829,7 +848,9 @@ public extension RimeContext {
     }
     let candidates = self.candidateListLimit(index: candidateIndex, highlightIndex: highlightIndex, count: maximumNumberOfCandidateWords)
     if !candidates.isEmpty {
-      self.suggestions.append(contentsOf: candidates)
+      // 固定在前面的词已经显示过了
+      let shown = Set(suggestions.map(\.index))
+      self.suggestions.append(contentsOf: candidates.filter { !shown.contains($0.index) })
     } else {
       self.pageIndex -= 1
     }

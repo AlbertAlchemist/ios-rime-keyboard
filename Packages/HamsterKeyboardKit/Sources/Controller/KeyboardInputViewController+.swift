@@ -99,7 +99,7 @@ public extension KeyboardInputViewController {
 
   /// 首选候选字上屏
   func selectPrimaryCandidate() {
-    rimeContext.selectCandidate(index: 0)
+    rimeContext.selectSuggestion(at: 0)
   }
 
   /// 第二位候选字上屏

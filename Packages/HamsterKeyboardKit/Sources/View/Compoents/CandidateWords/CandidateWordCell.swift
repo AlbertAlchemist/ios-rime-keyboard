@@ -29,6 +29,53 @@ class CandidateWordCell: UICollectionViewCell {
     ])
   }
 
+  // MARK: 整理
+
+  /// 点了减号
+  var onRemove: (() -> Void)?
+
+  private lazy var badge: MinusBadge = {
+    let badge = MinusBadge(frame: CGRect(x: 0, y: 0, width: 17, height: 17))
+    badge.addAction(UIAction { [weak self] _ in self?.onRemove?() }, for: .touchUpInside)
+    addSubview(badge)
+    return badge
+  }()
+
+  /// 被拎起来时原位留空
+  var isLifted = false {
+    didSet {
+      guard isLifted != oldValue else { return }
+      setNeedsUpdateConfiguration()
+      contentView.alpha = isLifted ? 0 : 1
+    }
+  }
+
+  func setArranging(_ arranging: Bool, removable: Bool, lifted: Bool) {
+    isLifted = lifted
+    let showsBadge = arranging && removable && !lifted
+    if showsBadge || subviews.contains(where: { $0 is MinusBadge }) { badge.isHidden = !showsBadge }
+    guard arranging, !lifted, !UIAccessibility.isReduceMotionEnabled else { return layer.removeAnimation(forKey: "jiggle") }
+    guard layer.animation(forKey: "jiggle") == nil else { return }
+    // 幅度按宽度算，长词转同样的角度会晃得太厉害
+    let angle = min(0.045, 1.3 / max(bounds.width, 1))
+    let jiggle = CABasicAnimation(keyPath: "transform.rotation.z")
+    jiggle.fromValue = -angle
+    jiggle.toValue = angle
+    jiggle.duration = .random(in: 0.11 ... 0.14)
+    jiggle.timeOffset = .random(in: 0 ... 0.2)
+    jiggle.autoreverses = true
+    jiggle.repeatCount = .infinity
+    jiggle.isRemovedOnCompletion = false
+    layer.add(jiggle, forKey: "jiggle")
+  }
+
+  override func layoutSubviews() {
+    super.layoutSubviews()
+    guard let badge = subviews.first(where: { $0 is MinusBadge }) else { return }
+    badge.center = CGPoint(x: bounds.maxX - 9.5, y: 8)
+    bringSubviewToFront(badge)
+  }
+
   private var candidateLabel: UILabel = {
     let label = UILabel(frame: .zero)
     label.textAlignment = .center
@@ -57,6 +104,7 @@ class CandidateWordCell: UICollectionViewCell {
     }
     guard candidateSuggestion != suggestion else { return }
     candidateSuggestion = suggestion
+    accessibilityLabel = suggestion.text
 
     // 调用此方法后，下面重载的属性 configurationState 就会包含新的 candidateSuggestion
     setNeedsUpdateConfiguration()
@@ -68,7 +116,7 @@ class CandidateWordCell: UICollectionViewCell {
     }
 
     var backgroundConfiguration = UIBackgroundConfiguration.clear()
-    if (state.candidateSuggestion?.isAutocomplete ?? false) || state.isSelected || state.isHighlighted {
+    if !isLifted, (state.candidateSuggestion?.isAutocomplete ?? false) || state.isSelected || state.isHighlighted {
       backgroundConfiguration.cornerRadius = CGFloat(KeyboardStyle.current.candidateRadius ?? 8)
       backgroundConfiguration.backgroundInsets = NSDirectionalEdgeInsets(top: 4, leading: 3, bottom: 7, trailing: 1)
       backgroundConfiguration.backgroundColor = style?.preferredCandidateBackgroundColor
@@ -87,9 +135,41 @@ class CandidateWordCell: UICollectionViewCell {
   override func prepareForReuse() {
     super.prepareForReuse()
 
+    onRemove = nil
+    setArranging(false, removable: false, lifted: false)
+    candidateSuggestion = nil
     candidateLabel.attributedText = nil
     contentConfiguration = nil
     backgroundConfiguration = nil
+  }
+}
+
+/// 右上角的小减号，样子照主屏幕：灰色半透明的圆，中间一道短横
+private final class MinusBadge: UIButton {
+  private let bar = UIView()
+
+  override init(frame: CGRect) {
+    super.init(frame: frame)
+    accessibilityLabel = "忘掉这个词"
+    let glass = UIVisualEffectView(effect: UIBlurEffect(style: .systemThickMaterial))
+    glass.frame = bounds
+    glass.isUserInteractionEnabled = false
+    glass.layer.cornerRadius = bounds.height / 2
+    glass.clipsToBounds = true
+    glass.contentView.backgroundColor = UIColor.systemGray.withAlphaComponent(0.35)
+    bar.frame = CGRect(x: bounds.midX - 4, y: bounds.midY - 0.9, width: 8, height: 1.8)
+    bar.layer.cornerRadius = 0.9
+    bar.backgroundColor = .label
+    glass.contentView.addSubview(bar)
+    addSubview(glass)
+  }
+
+  @available(*, unavailable)
+  required init?(coder: NSCoder) { fatalError() }
+
+  /// 圆很小，周围也算点中
+  override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
+    bounds.insetBy(dx: -7, dy: -7).contains(point)
   }
 }
 

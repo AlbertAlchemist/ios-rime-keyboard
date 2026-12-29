@@ -98,6 +98,7 @@ open class KeyboardInputViewController: UIInputViewController, KeyboardControlle
 
   override open func viewWillDisappear(_ animated: Bool) {
     super.viewWillDisappear(animated)
+    rimeContext.hostTouched.send()
     keyboardContext.toolPanel = nil
     keyboardContext.voiceInput.close()
     keyboardContext.handwriting.close()
@@ -565,6 +566,7 @@ open class KeyboardInputViewController: UIInputViewController, KeyboardControlle
   /// 当文档中的选择发生变化时，通知输入委托。
   override open func selectionDidChange(_ textInput: UITextInput?) {
     super.selectionDidChange(textInput)
+    rimeContext.hostTouched.send()
     resetAutocomplete()
   }
 
@@ -588,6 +590,7 @@ open class KeyboardInputViewController: UIInputViewController, KeyboardControlle
   ///   * textInput: 采用 UITextInput 协议的文档实例。
   override open func textDidChange(_ textInput: UITextInput?) {
     super.textDidChange(textInput)
+    rimeContext.hostTouched.send()
 //    performAutocomplete()
 //    performTextContextSync()
 //    tryChangeToPreferredKeyboardTypeAfterTextDidChange()

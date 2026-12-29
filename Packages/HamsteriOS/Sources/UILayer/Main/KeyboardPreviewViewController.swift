@@ -104,6 +104,19 @@ public final class KeyboardPreviewViewController: UIViewController {
     case "expand":
       type("nihao")
       DispatchQueue.main.asyncAfter(deadline: .now() + 1) { context.candidatesViewState = .expand }
+    case "arrange", "arrange-moved", "arrange-expand":
+      // 打 w：整理中；把第三个拖到第一个并整理好；展开后整理
+      type("w")
+      if name == "arrange-expand" { DispatchQueue.main.asyncAfter(deadline: .now() + 1) { context.candidatesViewState = .expand } }
+      DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in
+        guard let self = self else { return }
+        if self.name == "arrange-moved" {
+          self.keyboard.simulateArranging(moving: (4, 0))
+          DispatchQueue.main.asyncAfter(deadline: .now() + 1) { self.keyboard.simulateArranging(finishing: true) }
+        } else {
+          self.keyboard.simulateArranging()
+        }
+      }
     case "more", "custom-more": context.toolPanel = .more
     case "commit":
       type("nihao")
