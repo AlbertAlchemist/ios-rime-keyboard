@@ -205,6 +205,12 @@ public extension CandidateSuggestion {
     let textAttributeString = NSAttributedString(string: (showIndex && !label.isEmpty) ? " \(title)" : title, attributes: [.foregroundColor: textColor, .font: style.candidateTextFont])
     result.append(textAttributeString)
 
+    if additionalInfo[AppleCalibrator.mark] != nil, let symbol = UIImage(systemName: "sparkles", withConfiguration: UIImage.SymbolConfiguration(pointSize: style.candidateTextFont.pointSize * 0.5)) {
+      // 看得出这个是 Apple 智能挑的
+      result.append(NSAttributedString(string: " "))
+      result.append(NSAttributedString(attachment: NSTextAttachment(image: symbol.withTintColor(style.candidateCommentTextColor))))
+    }
+
     if showComment, let comment = subtitle {
       let commentColor = isAutocomplete ? style.preferredCandidateCommentTextColor : style.candidateCommentTextColor
       let commentAttributeString = NSAttributedString(string: " \(comment)", attributes: [.foregroundColor: commentColor, .font: style.candidateCommentFont])

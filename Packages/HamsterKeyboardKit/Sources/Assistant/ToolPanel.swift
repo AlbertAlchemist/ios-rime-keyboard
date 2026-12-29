@@ -113,6 +113,7 @@ final class MorePanelView: UIView {
       var title = item.title
       if item == .language { title = isEnglish ? "换成中文" : "换成英文" }
       if item == .script { title = isTraditional ? "换成简体" : "换成繁体" }
+      if item == .apple { title = AssistantSettings.usesAppleJudge ? "关 Apple 智能" : "开 Apple 智能" }
       return PanelButton(title, symbol: item.symbol) { perform(item) }
     }
     let rows = stride(from: 0, to: buttons.count, by: columns).map { start -> UIStackView in

@@ -70,7 +70,8 @@ enum HabitFile {
 
 extension CandidateSuggestion {
   /// 邻键纠错补进来的，拼音和打的不同，不能固定
-  var isCorrection: Bool { additionalInfo[RimeContext.correctedInputKey] != nil }
+  /// Apple 智能补进来的写法也一样，引擎里没有
+  var isCorrection: Bool { additionalInfo[RimeContext.correctedInputKey] != nil || index < 0 }
 }
 
 extension RimeContext {
@@ -94,10 +95,10 @@ extension RimeContext {
   @MainActor
   func pinned(_ candidates: [CandidateSuggestion]) -> [CandidateSuggestion] {
     guard !useContextPaging, !candidates.isEmpty, let key = pinKey else { return candidates }
-    let places = PinnedCandidates[key]
-    guard !places.isEmpty else { return candidates }
+    let places = PinnedCandidates[key], written = acceptsPinyin ? WrittenWords[key] : []
+    guard !places.isEmpty || !written.isEmpty else { return candidates }
     var all = candidates
-    let missing = Set(places.keys).subtracting(all.map(\.text))
+    let missing = Set(places.keys).union(written).subtracting(all.map(\.text))
     if !missing.isEmpty, all.count >= maximumNumberOfCandidateWords {
       // 固定的词原本排在很后面
       let more = Rime.shared.candidateListWithIndex(index: all.count, andCount: 500)
@@ -106,7 +107,7 @@ extension RimeContext {
       }
     }
     // 用方向键选到别处时，底色留在那里
-    return Self.renumbered(PinnedCandidates.arrange(all, places: places, text: \.text), highlightsFirst: candidates[0].isAutocomplete)
+    return Self.renumbered(PinnedCandidates.arrange(WrittenWords.place(all, written, for: key, text: \.text), places: places, text: \.text), highlightsFirst: candidates[0].isAutocomplete)
   }
 
   /// 重排以后，序号和首选的底色跟着位置走
@@ -146,6 +147,7 @@ extension RimeContext {
   @MainActor
   func pin(_ moved: CandidateSuggestion, in list: [CandidateSuggestion]) {
     guard let key = pinKey else { return }
+    calibrator.cancel()
     let order = list.filter { !$0.isCorrection }.map(\.text)
     PinnedCandidates[key] = PinnedCandidates.places(PinnedCandidates[key], moving: moved.text, in: order)
   }
@@ -154,6 +156,8 @@ extension RimeContext {
   @MainActor
   func forget(_ suggestion: CandidateSuggestion, in list: [CandidateSuggestion]) -> [CandidateSuggestion] {
     if let key = pinKey { PinnedCandidates[key][suggestion.text] = nil }
+    AppleCalibrator.forget(suggestion.text, for: Rime.shared.getInputKeys())
+    if let key = pinKey { WrittenWords.forget(suggestion.text, for: key) }
     let predicting = isPredicting
     Rime.shared.setProperty("forget_word", value: suggestion.text)
     Rime.shared.setProperty("forget_word", value: "")

@@ -13,6 +13,7 @@ enum HandwrittenWord {
 
   /// 打出这个词要按的键，ü 写成 v
   static func keys(for word: String) -> String? {
+    if word.count == 1, let main = Readings.of(word).first { return plain(main) }
     guard let syllables = syllables(of: word) else { return nil }
     // 「西安」不加隔开的符号会变成 xian
     return syllables.reduce("") { $0 + (!$0.isEmpty && "aoe".contains($1.first!) ? "'" : "") + $1 }
@@ -35,7 +36,19 @@ enum HandwrittenWord {
     return result.count == word.count ? result : nil
   }
 
-  private static func plain(_ latin: String) -> String {
+  /// 整个词带声调的读音
+  static func latin(of word: String) -> String? {
+    let range = CFRange(location: 0, length: (word as NSString).length)
+    guard let tokenizer = CFStringTokenizerCreate(nil, word as CFString, range, kCFStringTokenizerUnitWordBoundary, Locale(identifier: "zh-Hans") as CFLocale) else { return nil }
+    var result: [String] = []
+    while !CFStringTokenizerAdvanceToNextToken(tokenizer).isEmpty {
+      guard let latin = CFStringTokenizerCopyCurrentTokenAttribute(tokenizer, kCFStringTokenizerAttributeLatinTranscription) as? String else { return nil }
+      result.append(latin)
+    }
+    return result.isEmpty ? nil : result.joined(separator: " ")
+  }
+
+  static func plain(_ latin: String) -> String {
     let letters = ["ü", "ǖ", "ǘ", "ǚ", "ǜ"].reduce(latin.lowercased()) { $0.replacingOccurrences(of: $1, with: "v") }
     return (letters.applyingTransform(.stripDiacritics, reverse: false) ?? "").filter { ("a" ... "z").contains($0) }
   }
@@ -53,6 +66,13 @@ enum HandwrittenWord {
 }
 
 extension RimeContext {
+  /// 手写的字定下来了
+  @MainActor
+  func wrote(_ text: String) {
+    WrittenWords.add(text)
+    learnLater(text)
+  }
+
   /// 先记下来，等没在打字时再学，不占用按键的时间
   @MainActor
   func learnLater(_ text: String) {
@@ -68,12 +88,12 @@ extension RimeContext {
     }
   }
 
-  /// 把还没学的都学了
+  /// 把还没学的都学了。刚写完就打字时只学最近几个，不耽误按键
   @MainActor
-  func learnNow() {
+  func learnNow(_ limit: Int = .max) {
     guard !unlearned.isEmpty, userInputKey.isEmpty, isRunning else { return }
-    let words = unlearned
-    unlearned = []
+    let words = Array(unlearned.suffix(limit))
+    unlearned.removeLast(words.count)
     guard KeyCorrection.supports(schema: currentSchema?.schemaId ?? "") else { return }
     if !suggestions.isEmpty { reset() }
     Rime.shared.exclusively {

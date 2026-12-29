@@ -17,6 +17,49 @@ final class HandwritingTest: XCTestCase {
     for (word, keys) in expected { XCTAssertEqual(HandwrittenWord.keys(for: word), keys) }
   }
 
+  @MainActor
+  func testReadings() {
+    let expected: [String: [String]] = ["咲": ["xiào"], "重": ["zhòng", "chóng"], "行": ["xíng", "háng"], "乐": ["lè", "yuè"], "a": [], "银行": ["yínháng"]]
+    for (word, readings) in expected { XCTAssertEqual(Readings.of(word), readings, word) }
+
+    let suite = "HandwritingTest", store = UserDefaults(suiteName: suite)!
+    store.removePersistentDomain(forName: suite)
+    let habit = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).txt")
+    try? "1\t你好\t世界\t1\n".write(to: habit, atomically: true, encoding: .utf8)
+    let old = TypedCharacters.habits
+    TypedCharacters.habits = { habit }
+    TypedCharacters.defaults = store
+    WrittenWords.defaults = store
+    defer {
+      TypedCharacters.habits = old
+      TypedCharacters.defaults = .hamster
+      WrittenWords.defaults = .hamster
+      store.removePersistentDomain(forName: suite)
+      try? FileManager.default.removeItem(at: habit)
+    }
+    XCTAssertTrue(TypedCharacters.contains("你世，"))
+    XCTAssertFalse(TypedCharacters.contains("咲"))
+    TypedCharacters.add("咲了")
+    TypedCharacters.defaults = store
+    XCTAssertTrue(TypedCharacters.contains("咲了你"))
+
+    // 多音字记在每个读音下；每串拼音只留最近两个；用拼音打过就不用管了
+    WrittenWords.add("重")
+    XCTAssertEqual(WrittenWords["chong"], ["重"])
+    ["咲", "骁", "枭", "哮"].forEach(WrittenWords.add)
+    XCTAssertEqual(WrittenWords["xiao"], ["哮", "枭"])
+    func order(_ list: String, _ words: [String]) -> String { WrittenWords.place(list.map(String.init), words, for: "xiao", text: { $0 }).joined() }
+    // 越过没打过的「骁」「魈」，停在常用字后面
+    XCTAssertEqual(order("小笑校骁魈枭", ["枭"]), "小笑校枭骁魈")
+    // 引擎排得太前也不压常用字，没打过的「骁」让到后面
+    XCTAssertEqual(order("枭小骁笑魈", ["枭"]), "小笑枭骁魈")
+    // 打过的「咲」虽然生僻，也在它前面
+    XCTAssertEqual(order("小魈咲骁枭哮", ["哮", "枭"]), "小咲哮枭魈骁")
+    XCTAssertEqual(order("小", ["枭"]), "小")
+    TypedCharacters.add("枭")
+    XCTAssertEqual(WrittenWords["xiao"], ["哮"])
+  }
+
   /// 定下来的才记：换过的记换后的，马上删掉的不记
   @MainActor
   func testLearnsOnlySettled() async throws {

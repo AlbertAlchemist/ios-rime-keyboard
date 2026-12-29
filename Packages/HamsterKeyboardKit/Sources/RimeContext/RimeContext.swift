@@ -105,6 +105,9 @@ public class RimeContext {
   @MainActor
   var typos = TypoTracker()
 
+  /// 停顿时让 Apple 智能校准首选，见 AppleCalibrator
+  @MainActor lazy var calibrator = AppleCalibrator(rime: self)
+
   /// 在 App 里点了别处，整理候选词要跟着结束
   let hostTouched = PassthroughSubject<Void, Never>()
 
@@ -170,6 +173,7 @@ public extension RimeContext {
   /// RIME Context 状态重置
   @MainActor
   func reset() {
+    calibrator.cancel()
     self.pageIndex = 0
     self.userInputKey = ""
     self.selectCandidatePinyin = nil
@@ -704,9 +708,14 @@ public extension RimeContext {
    */
   @MainActor
   func tryHandleInputText(_ text: String) -> Bool {
+    calibrator.undoIfTooSoon()
     if let handled = selectPinned(for: text) { return handled }
     // 由rime处理全部符号
-    let handled = withEngine { Rime.shared.inputKey(text) }
+    let handled = withEngine {
+      // 刚手写完就打它的拼音，先记进去再查
+      if text.count == 1, text.first?.isLetter == true { learnNow(3) }
+      return Rime.shared.inputKey(text)
+    }
 
     // 处理失败则返回 inputText
     guard handled else { return false }
@@ -733,6 +742,7 @@ public extension RimeContext {
    */
   @MainActor
   func tryHandleInputCode(_ code: Int32, modifier: Int32 = 0) -> Bool {
+    calibrator.undoIfTooSoon()
     if code == XK_space, modifier == 0, let handled = selectPinned(for: " ") { return handled }
     // 由rime处理全部符号
     let handled = withEngine { Rime.shared.inputKeyCode(code, modifier: modifier) }
@@ -752,7 +762,11 @@ public extension RimeContext {
     let userInputText = rimeContext?.composition?.preedit ?? ""
     // 上一次的还没来得及写进输入框时要接在后面，不能盖掉，否则打得快时整个词会丢
     let committed = Rime.shared.getCommitText()
-    if !committed.isEmpty { self.lastCommitted = committed }
+    if !committed.isEmpty {
+      self.lastCommitted = committed
+      calibrator.committed(committed)
+      TypedCharacters.add(committed)
+    }
     let commitText = self.commitText + committed
     var candidates = [CandidateSuggestion]()
     if !useContextPaging {
@@ -782,6 +796,7 @@ public extension RimeContext {
     self.userInputKey = userInputText
     self.commitText = commitText
     self.suggestions = insertCorrections(into: pinned(candidates))
+    calibrator.inputChanged()
   }
 
   // MARK: 邻键候选
@@ -820,8 +835,19 @@ public extension RimeContext {
   /// 选候选栏里显示的第几个。换键后的候选要先把拼音改对，再选
   @MainActor
   func selectSuggestion(at position: Int) {
+    calibrator.undoIfTooSoon()
     guard !useContextPaging, position < suggestions.count else { return selectCandidate(index: position) }
     let suggestion = suggestions[position]
+    calibrator.selected(suggestion, at: position)
+    if suggestion.index < 0 {
+      // 引擎里没有这个写法，直接上屏，词频另外记
+      commitText += suggestion.text
+      lastCommitted = suggestion.text
+      calibrator.committed(suggestion.text)
+      TypedCharacters.add(suggestion.text)
+      learnLater(suggestion.text)
+      return reset()
+    }
     if let corrected = suggestion.additionalInfo[Self.correctedInputKey] as? String {
       let input = Rime.shared.getInputKeys()
       guard Rime.shared.replaceInputKeys(corrected, startPos: 0, count: input.utf8.count) else { return }

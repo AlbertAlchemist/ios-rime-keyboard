@@ -137,8 +137,21 @@ struct LanguageModelView: View {
   @State private var asksToDownload = false
   @State private var asksToDelete = false
 
+  @State private var usesApple = AssistantSettings.usesAppleJudge
+  private var appleProblem: String? { AppleIntelligence.problem }
+
   var body: some View {
     Form {
+      Section {
+        Toggle("Apple 智能校准", isOn: $usesApple)
+          .onChange(of: usesApple) { AssistantSettings.usesAppleJudge = $0 }
+        if let problem = appleProblem { Text(problem).font(.footnote).foregroundColor(.orange) }
+        if usesApple, !AssistantSettings.appleJudgeNote.isEmpty {
+          Text("最近一次：\(AssistantSettings.appleJudgeNote)").font(.footnote).foregroundColor(.secondary)
+        }
+      } footer: {
+        Text("打字停顿时，用手机自带的 Apple 智能模型看一眼前文，在同音的写法里挑合适的，比如他、她、它，实时、事实。挑中的带一个小星星。\n\n全在手机上完成，不联网。打字不会等它，继续打就作废。手动固定的顺序、你一直用的写法排在它前面。它偶尔也会挑错。键盘的「更多」里也有这个开关。")
+      }
       Section {
         Toggle("万象语言模型", isOn: Binding(get: { model.isOn }, set: { on in
           if on, !model.isDownloaded { asksToDownload = true } else { Task { await model.set(on) } }
@@ -172,7 +185,7 @@ struct LanguageModelView: View {
         Text("作者 amzxyz，按 CC BY 4.0 许可使用，没有改动。")
       }
     }
-    .onAppear { if !model.isBusy { model.refresh() } }
+    .onAppear { usesApple = AssistantSettings.usesAppleJudge; if !model.isBusy { model.refresh() } }
     .alert("下载万象语言模型？", isPresented: $asksToDownload) {
       Button("下载") { Task { await model.set(true) } }
       Button("取消", role: .cancel) {}

@@ -340,7 +340,7 @@ class KeyboardRootView: NibLessView {
         guard let self = self else { return }
         (self.toolbarView as? KeyboardToolbarView)?.perform(item)
         // 切换类的点完就回到按键
-        if item == .language || item == .script { self.keyboardContext.toolPanel = nil }
+        if item == .language || item == .script || item == .apple { self.keyboardContext.toolPanel = nil }
       }
     case .edit: view = EditPanelView(context: keyboardContext)
     case .clipboard: view = ClipboardPanelView(context: keyboardContext)

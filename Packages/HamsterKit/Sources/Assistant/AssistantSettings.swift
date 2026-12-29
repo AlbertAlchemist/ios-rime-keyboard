@@ -57,6 +57,18 @@ public enum AssistantSettings {
     set { store.set(newValue.map(\.rawValue), forKey: "assistant.toolbarItems") }
   }
 
+  /// 打字停顿时让 Apple 智能按上文校准首选
+  public static var usesAppleJudge: Bool {
+    get { flag("assistant.usesAppleJudge", default: false) }
+    set { store.set(newValue, forKey: "assistant.usesAppleJudge") }
+  }
+
+  /// 键盘最近一次调用 Apple 智能的结果，给人看。只有时间和用时，不含打的字
+  public static var appleJudgeNote: String {
+    get { text("assistant.appleJudgeNote", default: "") }
+    set { store.set(newValue, forKey: "assistant.appleJudgeNote") }
+  }
+
   /// 按键纠错：手指落在两键交界处时，按拼音判断是哪个
   public static var adjustsKeyArea: Bool {
     get { flag("assistant.adjustsKeyArea", default: true) }

@@ -114,7 +114,8 @@ public class StanderSystemKeyboard: KeyboardTouchView {
     handwriting.proxy = { [weak keyboardContext] in keyboardContext?.textDocumentProxy }
     handwriting.composition = { [weak rimeContext] in rimeContext?.userInputKey ?? "" }
     handwriting.clearComposition = { [weak rimeContext] in rimeContext?.reset() }
-    handwriting.learn = { [weak rimeContext] in rimeContext?.learnLater($0) }
+    handwriting.learn = { [weak rimeContext] in rimeContext?.wrote($0) }
+    handwriting.isTyped = { TypedCharacters.contains($0) }
     self.handwriting = handwriting
   }
 

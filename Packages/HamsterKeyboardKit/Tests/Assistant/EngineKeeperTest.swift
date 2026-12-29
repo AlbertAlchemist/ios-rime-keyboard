@@ -125,6 +125,45 @@ final class EngineKeeperTest: XCTestCase {
     XCTAssertTrue(rime.asciiMode && Rime.shared.isAsciiMode())
     rime.switchEnglishChinese()
     XCTAssertNotNil(rank("垟弘", "yanghong"))
+    // 手写过的「咲」：常用字和打过的字都在它前面，没打过的都在它后面。写完马上打拼音就看得到
+    let suite = "EngineKeeperTest", store = UserDefaults(suiteName: suite)!
+    store.removePersistentDomain(forName: suite)
+    let habits = TypedCharacters.habits
+    TypedCharacters.habits = { work.appendingPathComponent("none") }
+    TypedCharacters.defaults = store
+    WrittenWords.defaults = store
+    defer {
+      TypedCharacters.habits = habits
+      TypedCharacters.defaults = .hamster
+      WrittenWords.defaults = .hamster
+      store.removePersistentDomain(forName: suite)
+    }
+    for busy in [false, true] {
+      if busy { for _ in 0 ..< 10 { for word in ["小", "笑"] { rime.unlearned = [word]; rime.learnNow() } } }
+      TypedCharacters.add("骁")
+      let usual = try XCTUnwrap(rank("咲", "xiao"))
+      rime.reset()
+      rime.wrote("咲")
+      let press = Date()
+      XCTAssertTrue(rime.tryHandleInputText("x"))
+      let delay = Date().timeIntervalSince(press)
+      XCTAssertEqual(rime.unlearned, [])
+      "iao".forEach { _ = rime.tryHandleInputText(String($0)) }
+      let shown = rime.suggestions.map(\.text), place = try XCTUnwrap(shown.firstIndex(of: "咲"))
+      print("[Handwriting] 咲：第 \(usual + 1) 位 → 第 \(place + 1) 位，第一个键 \(Int(delay * 1000)) 毫秒，\(shown.prefix(14))")
+      for word in ["小", "笑", "校", "效", "消", "销"] { XCTAssertLessThan(try XCTUnwrap(shown.firstIndex(of: word)), place, word) }
+      let above = shown[..<place].filter { $0.count == 1 && $0.unicodeScalars.allSatisfy(\.properties.isIdeographic) }
+      XCTAssertEqual(above.filter { !CommonCharacters.contains($0, for: "xiao") && $0 != "骁" }, [])
+      XCTAssertEqual(rime.suggestions.prefix(5).map(\.label), ["1", "2", "3", "4", "5"])
+      rime.reset()
+    }
+    // 点它上屏的就是它；用拼音打过以后只看词频
+    "xiao".forEach { _ = rime.tryHandleInputText(String($0)) }
+    rime.selectSuggestion(at: try XCTUnwrap(rime.suggestions.firstIndex { $0.text == "咲" }))
+    XCTAssertEqual(rime.commitText, "咲")
+    XCTAssertEqual(WrittenWords["xiao"], [])
+    rime.reset()
+
     // 正在打字时不插手，打完空下来才学
     _ = rime.tryHandleInputText("n")
     rime.learnLater("垟")

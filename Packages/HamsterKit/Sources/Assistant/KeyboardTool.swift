@@ -7,7 +7,7 @@
 import Foundation
 
 public enum KeyboardTool: String, CaseIterable, Identifiable {
-  case clipboard, edit, language, voice, translate, script, settings, dismiss
+  case clipboard, edit, language, voice, translate, script, apple, settings, dismiss
 
   public var id: String { rawValue }
 
@@ -22,6 +22,7 @@ public enum KeyboardTool: String, CaseIterable, Identifiable {
     case .voice: return "语音"
     case .translate: return "翻译"
     case .script: return "简繁切换"
+    case .apple: return "Apple 智能"
     case .settings: return "设置"
     case .dismiss: return "收起键盘"
     }
@@ -35,6 +36,7 @@ public enum KeyboardTool: String, CaseIterable, Identifiable {
     case .voice: return "mic"
     case .translate: return "character.bubble"
     case .script: return "arrow.left.arrow.right"
+    case .apple: return "sparkles"
     case .settings: return "gearshape"
     case .dismiss: return "chevron.down"
     }

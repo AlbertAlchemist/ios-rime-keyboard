@@ -99,6 +99,8 @@ enum InkRule {
 public final class Handwriting: ObservableObject {
   struct Bar: Equatable {
     var candidates: [String]
+    /// 没打过的字标上读音，最常用的在前
+    var readings: [String: [String]] = [:]
     var note: String
   }
 
@@ -111,6 +113,8 @@ public final class Handwriting: ObservableObject {
   var clearComposition: () -> Void = {}
   /// 这个字定下来了
   var learn: (String) -> Void = { _ in }
+  /// 这几个字用拼音打过
+  var isTyped: (String) -> Bool = { _ in true }
   var onInk: ([[InkPoint]]) -> Void = { _ in }
   var isEnabled: () -> Bool = { AssistantSettings.writesOnKeys && SystemHandwriting.isSupported }
   var read: ([[InkPoint]]) async throws -> SystemHandwriting.Reading = SystemHandwriting.read
@@ -218,7 +222,8 @@ public final class Handwriting: ObservableObject {
         proxy()?.insertText(best)
         if !inserted.isEmpty { learn(inserted) }
         inserted = best
-        if !isWriting { bar = Bar(candidates: found, note: "\(Int(Date().timeIntervalSince(start) * 1000)) 毫秒") }
+        let readings = Dictionary(uniqueKeysWithValues: found.filter { !isTyped($0) }.map { ($0, Readings.of($0)) })
+        if !isWriting { bar = Bar(candidates: found, readings: readings, note: "\(Int(Date().timeIntervalSince(start) * 1000)) 毫秒") }
         return
       } catch { note = "识别出错：\((error as NSError).code)" }
     }
@@ -324,6 +329,19 @@ final class HandwritingBar: UIView {
     note.text = content?.note
     for text in content?.candidates ?? [] {
       let button = PanelButton(text, size: 20) { [weak self] in self?.handwriting.choose(text) }
+      if let readings = content?.readings[text], !readings.isEmpty {
+        let title = NSMutableAttributedString(string: text, attributes: [.font: UIFont.systemFont(ofSize: 20), .foregroundColor: UIColor.label])
+        for (index, reading) in readings.enumerated() {
+          // 最常用的读音深一些
+          title.append(NSAttributedString(string: " " + reading, attributes: [
+            .font: UIFont.systemFont(ofSize: 14, weight: index == 0 ? .medium : .regular),
+            .foregroundColor: index == 0 ? UIColor.label : UIColor.secondaryLabel,
+          ]))
+        }
+        button.setAttributedTitle(title, for: .normal)
+        button.titleLabel?.adjustsFontSizeToFitWidth = false
+        button.accessibilityLabel = title.string
+      }
       button.widthAnchor.constraint(greaterThanOrEqualToConstant: 44).isActive = true
       button.contentEdgeInsets = UIEdgeInsets(top: 0, left: 10, bottom: 0, right: 10)
       row.addArrangedSubview(button)
@@ -333,6 +351,14 @@ final class HandwritingBar: UIView {
 
 #if DEBUG
 public extension KeyboardInputViewController {
+  /// 截图用：假装认出了这些字
+  func showHandwriting(_ found: [String], typed: String) {
+    let handwriting = keyboardContext.handwriting
+    handwriting.read = { _ in .init(best: found.first, others: found.joined(separator: " ")) }
+    handwriting.isTyped = { typed.contains($0) }
+    writeSample(finished: true)
+  }
+
   /// 截图用：模拟器的识别只认拉丁字母，写一个 LT
   func writeSample(finished: Bool) {
     let lines: [[CGPoint]] = [

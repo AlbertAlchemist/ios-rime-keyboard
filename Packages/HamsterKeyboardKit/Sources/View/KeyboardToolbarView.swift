@@ -68,6 +68,10 @@ class KeyboardToolbarView: NibLessView {
     case .voice: toggleVoice()
     case .language: send(.switchChineseOrEnglish)
     case .script: send(.simplifiedTraditionalSwitch)
+    case .apple:
+      AssistantSettings.usesAppleJudge.toggle()
+      rimeContext.calibrator.prepare()
+      updateButtons()
     case .settings: actionHandler.handle(.release, on: .url(URL(string: "\(HamsterConstants.appURL)/main"), id: "openHamster"))
     case .dismiss:
       keyboardContext.toolPanel = nil
@@ -182,6 +186,7 @@ class KeyboardToolbarView: NibLessView {
       (item.flatMap { itemButtons[$0] } ?? moreButton).tintColor = .systemBlue
     }
 
+    if AssistantSettings.usesAppleJudge { itemButtons[.apple]?.tintColor = .systemBlue }
     if keyboardContext.translator.isActive { itemButtons[.translate]?.tintColor = .systemBlue }
 
     // 只显示当前的一个字

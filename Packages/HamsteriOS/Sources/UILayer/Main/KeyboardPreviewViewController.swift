@@ -104,6 +104,12 @@ public final class KeyboardPreviewViewController: UIViewController {
     case "expand":
       type("nihao")
       DispatchQueue.main.asyncAfter(deadline: .now() + 1) { context.candidatesViewState = .expand }
+    case "apple":
+      // 用真的模型，模拟器借电脑的 Apple 智能
+      AssistantSettings.usesAppleJudge = true
+      textView.text = "我姐姐刚下飞机，"
+      keyboard.rimeContext.calibratorPrepare()
+      DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in self?.type("tashuoyoudianlei") }
     case "arrange", "arrange-moved", "arrange-expand":
       // 打 w：整理中；把第三个拖到第一个并整理好；展开后整理
       type("w")
@@ -125,6 +131,7 @@ public final class KeyboardPreviewViewController: UIViewController {
     case "edit": context.toolPanel = .edit
     case "handwriting":
       keyboard.writeSample(finished: true)
+    case "handwriting-pinyin": keyboard.showHandwriting(["咲", "笑", "关", "行", "重", "送"], typed: "笑关")
     case "writing": keyboard.writeSample(finished: false)
     case "clipboard":
       var history = ClipboardHistory()

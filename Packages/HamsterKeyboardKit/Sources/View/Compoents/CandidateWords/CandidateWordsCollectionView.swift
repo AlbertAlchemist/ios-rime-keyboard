@@ -106,6 +106,11 @@ public class CandidateWordsCollectionView: UICollectionView {
   }
 
   func combine() {
+    // 正要点、正在翻看时，不能在手指底下换顺序
+    rimeContext.calibrator.canReorder = { [weak self] in
+      guard let self = self else { return true }
+      return !self.arranger.isActive && !self.isTracking && !self.isDecelerating && self.candidatesViewState.isCollapse()
+    }
     rimeContext.hostTouched
       .sink { [weak self] in self?.arranger.hostTouched() }
       .store(in: &subscriptions)

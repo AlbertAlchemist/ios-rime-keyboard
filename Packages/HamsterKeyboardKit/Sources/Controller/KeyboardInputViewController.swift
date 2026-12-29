@@ -115,6 +115,8 @@ open class KeyboardInputViewController: UIInputViewController, KeyboardControlle
   // MARK: - 边打边译
 
   private func setupTranslator() {
+    rimeContext.calibrator.textBefore = { [weak self] in self?.mainTextDocumentProxy.documentContextBeforeInput ?? "" }
+    rimeContext.calibrator.prepare()
     let translator = keyboardContext.translator
     translator.host = { [weak self] in self?.mainTextDocumentProxy }
     translator.hasAccess = { [weak self] in self?.hasFullAccess ?? true }
@@ -649,6 +651,7 @@ open class KeyboardInputViewController: UIInputViewController, KeyboardControlle
   }
 
   open func insertSymbol(_ symbol: Symbol) {
+    rimeContext.calibrator.undoIfTooSoon()
     if rimeContext.isPredicting { rimeContext.reset() }
     // 检测是否需要顶字上屏
     if !rimeContext.userInputKey.isEmpty {
