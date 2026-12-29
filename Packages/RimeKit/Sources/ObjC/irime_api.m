@@ -72,6 +72,10 @@ static void rimeNotificationHandler(void *contextObject,
   if (appName != nil) {
     traits -> app_name = [appName UTF8String];
   }
+  traits -> min_log_level = minLogLevel;
+  if (logDir != nil) {
+    traits -> log_dir = [logDir UTF8String];
+  }
   // 模块定义
   // traits -> modules = hamster_modules;
   if (prebuiltDataDir != nil) {

@@ -59,7 +59,8 @@ final class AppleCalibrator {
     let typing = rime.userInputKey
     work = Task { [weak self, pause] in
       try? await Task.sleep(nanoseconds: pause)
-      guard !Task.isCancelled, let self = self, self.isReady() else { return }
+      guard !Task.isCancelled, let self = self else { return }
+      guard self.isReady() else { return self.note("没有问：\(AppleJudge.problem ?? "现在不能用")") }
       let context = AppleJudge.context(self.textBefore(), typing: typing)
       guard context.count >= 2 else { return }
       let start = Date()

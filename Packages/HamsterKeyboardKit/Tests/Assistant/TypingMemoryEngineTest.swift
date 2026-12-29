@@ -74,15 +74,15 @@ final class TypingMemoryEngineTest: XCTestCase {
     let memory = TypingMemory(home: home, shared: group)
     let keyboard = context(group, memory)
 
-    // 占着的锁都在键盘自己的目录里，系统不会因为它们结束键盘
+    // 打字时只锁着词库，收起后一个锁都不剩，不然系统会结束键盘
     XCTAssertFalse(knows("垟弘", "yanghong", keyboard))
     learn("垟弘", keyboard)
     XCTAssertTrue(knows("垟弘", "yanghong", keyboard))
-    let locks = openLocks
+    let locks = try heldLocks()
     XCTAssertFalse(locks.isEmpty)
     XCTAssertEqual(locks.filter { !$0.contains("/Keyboard/data-") }, [])
     try await close(keyboard)
-    XCTAssertEqual(openLocks, [])
+    XCTAssertEqual(try heldLocks(), [])
 
     // 存回共用目录的是完整能用的
     let copy = work.appendingPathComponent("Copy")
@@ -136,12 +136,25 @@ final class TypingMemoryEngineTest: XCTestCase {
     XCTAssertFalse(notes.contains("打不开") || notes.contains("没存回去") || notes.contains("垟"))
   }
 
-  private var openLocks: [String] {
-    (0 ..< 1024).compactMap { descriptor in
-      var path = [CChar](repeating: 0, count: Int(MAXPATHLEN))
-      guard fcntl(Int32(descriptor), F_GETPATH, &path) == 0 else { return nil }
-      let file = String(cString: path)
-      return file.hasSuffix("/LOCK") ? file : nil
-    }
+  /// 本进程还锁着的文件。自己的锁自己查不到，要请另一个进程来看
+  private func heldLocks() throws -> [String] {
+    let paths = Set((0 ..< 1024).compactMap { descriptor -> String? in
+      var path = [CChar](repeating: 0, count: Int(MAXPATHLEN)), info = stat()
+      guard fstat(Int32(descriptor), &info) == 0, info.st_mode & S_IFMT == S_IFREG,
+            fcntl(Int32(descriptor), F_GETPATH, &path) == 0 else { return nil }
+      return String(cString: path)
+    })
+    let output = files.temporaryDirectory.appendingPathComponent("locks-\(UUID().uuidString)")
+    defer { try? files.removeItem(at: output) }
+    // macOS 的 struct flock：起点、长度、进程号、类型、基准
+    let script = #"open(my $r, ">", shift) or die; for (@ARGV) { open(my $f, "<", $_) or next; my $l = pack("qqlss", 0, 0, 0, 3, 0); fcntl($f, 7, $l) or next; print $r "$_\n" if (unpack("qqlss", $l))[3] != 2 && (unpack("qqlss", $l))[2] == getppid() } print $r "done\n""#
+    var arguments = (["/usr/bin/perl", "-e", script, output.path] + paths).map { strdup($0) } + [nil]
+    defer { arguments.forEach { free($0) } }
+    var child = pid_t()
+    guard posix_spawn(&child, "/usr/bin/perl", nil, nil, &arguments, nil) == 0 else { throw XCTSkip("开不出另一个进程") }
+    waitpid(child, nil, 0)
+    var lines = try String(contentsOf: output, encoding: .utf8).split(separator: "\n").map(String.init)
+    XCTAssertEqual(lines.popLast(), "done")
+    return lines
   }
 }

@@ -66,6 +66,9 @@ public class Rime {
     // utilities.cc:365] Check failed: !IsGoogleLoggingInitialized() You called InitGoogleLogging() twice!
     // 所以需要判断是否首次运行
     traits.appName = "rime.Hamster"
+    // 不写日志文件。日志库会一直锁着它，关了引擎也不放，键盘带着锁被挂起就会被系统结束（0xDEAD10CC）
+    traits.logDir = ""
+    traits.minLogLevel = 2
     if !models.isEmpty {
       traits.modules = models
 //    traits.modules = ["core", "dict", "gears", "levers", "lua"]
