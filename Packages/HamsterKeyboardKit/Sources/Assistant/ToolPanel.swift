@@ -380,79 +380,92 @@ final class ClipboardPanelView: UIView, UITableViewDataSource, UITableViewDelega
 
 // MARK: - 语音
 
+/// 白圈里的麦克风，慢慢一胀一缩：说完了，还在修改。点一下就停
+@MainActor final class RevisingMark {
+  private let disc = UIView()
+
+  func show(on button: UIButton, size: CGFloat) {
+    guard disc.superview !== button else { return }
+    hide()
+    disc.isUserInteractionEnabled = false
+    disc.backgroundColor = .white
+    disc.layer.cornerRadius = size / 2
+    disc.translatesAutoresizingMaskIntoConstraints = false
+    button.insertSubview(disc, at: 0)
+    NSLayoutConstraint.activate([
+      disc.centerXAnchor.constraint(equalTo: button.centerXAnchor),
+      disc.centerYAnchor.constraint(equalTo: button.centerYAnchor),
+      disc.widthAnchor.constraint(equalToConstant: size),
+      disc.heightAnchor.constraint(equalToConstant: size),
+    ])
+    if let image = button.imageView { button.bringSubviewToFront(image) }
+    let breath = CABasicAnimation(keyPath: "transform.scale")
+    breath.fromValue = 0.92
+    breath.toValue = 1.08
+    breath.duration = 0.7
+    breath.autoreverses = true
+    breath.repeatCount = .infinity
+    breath.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+    breath.isRemovedOnCompletion = false
+    disc.layer.add(breath, forKey: "breath")
+  }
+
+  func hide() {
+    disc.layer.removeAllAnimations()
+    disc.removeFromSuperview()
+  }
+}
+
+/// 只有一个麦克风：蓝色在听，红色是松开取消，白色在修改。点它开始或说完，再点工具栏的麦克风关掉
 final class VoicePanelView: UIView {
   private let context: KeyboardContext
   private let voice: VoiceInput
-  private let title = UILabel()
-  private let detail = UILabel()
-  private let circle = UIView()
-  private let icon = UIImageView()
-  private let bar: UIStackView
-  private let mainButton: PanelButton
+  private let openApp: () -> Void
+  /// 只在要去处理的错误时有字
+  private let problem = UILabel()
+  let circle = UIButton(type: .custom)
+  private let revising = RevisingMark()
   private var subscriptions = Set<AnyCancellable>()
 
   init(context: KeyboardContext, voice: VoiceInput, openApp: @escaping () -> Void) {
     self.context = context
     self.voice = voice
-    mainButton = PanelButton("说完了", size: 15) {
-      switch voice.state {
-      case .opening, .listening: voice.finish()
-      case .failed(_, needsApp: true): openApp()
-      default: voice.start(holding: false)
-      }
-    }
-    bar = UIStackView(.horizontal, [
-      PanelButton("取消", size: 15) {
-        voice.cancel()
-        context.toolPanel = nil
-      },
-      mainButton,
-    ])
+    self.openApp = openApp
     super.init(frame: .zero)
 
-    title.font = .systemFont(ofSize: 17, weight: .medium)
-    title.textAlignment = .center
-    detail.font = .systemFont(ofSize: 13)
-    detail.textColor = .secondaryLabel
-    detail.textAlignment = .center
-    detail.numberOfLines = 2
-    circle.layer.cornerRadius = 32
-    icon.image = UIImage(systemName: "mic.fill", withConfiguration: UIImage.SymbolConfiguration(pointSize: 26))
-    icon.tintColor = .white
-    icon.contentMode = .center
+    problem.font = .systemFont(ofSize: 15)
+    problem.textColor = .secondaryLabel
+    problem.textAlignment = .center
+    problem.numberOfLines = 2
+    circle.layer.cornerRadius = 38
+    circle.tintColor = .white
+    circle.adjustsImageWhenHighlighted = false
+    circle.addAction(UIAction { [weak self] _ in self?.tap() }, for: .touchUpInside)
 
-    [circle, icon, title, detail].forEach {
+    [circle, problem].forEach {
       $0.translatesAutoresizingMaskIntoConstraints = false
       addSubview($0)
     }
-    addSubview(bar)
     NSLayoutConstraint.activate([
-      title.topAnchor.constraint(equalTo: topAnchor, constant: 14),
-      title.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 12),
-      title.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -12),
-      detail.topAnchor.constraint(equalTo: title.bottomAnchor, constant: 4),
-      detail.leadingAnchor.constraint(equalTo: title.leadingAnchor),
-      detail.trailingAnchor.constraint(equalTo: title.trailingAnchor),
       circle.centerXAnchor.constraint(equalTo: centerXAnchor),
-      circle.centerYAnchor.constraint(equalTo: centerYAnchor, constant: 8),
-      circle.widthAnchor.constraint(equalToConstant: 64),
-      circle.heightAnchor.constraint(equalToConstant: 64),
-      icon.centerXAnchor.constraint(equalTo: circle.centerXAnchor),
-      icon.centerYAnchor.constraint(equalTo: circle.centerYAnchor),
-      bar.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 6),
-      bar.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -6),
-      bar.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -6),
-      bar.heightAnchor.constraint(equalToConstant: 42),
+      circle.centerYAnchor.constraint(equalTo: centerYAnchor),
+      circle.widthAnchor.constraint(equalToConstant: 76),
+      circle.heightAnchor.constraint(equalToConstant: 76),
+      problem.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 16),
+      problem.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -16),
+      problem.bottomAnchor.constraint(equalTo: circle.topAnchor, constant: -14),
     ])
 
-    voice.$state.combineLatest(voice.$willCancel)
+    voice.$state.combineLatest(voice.$willCancel, voice.$canConfirm)
       .receive(on: DispatchQueue.main)
-      .sink { [weak self] in self?.show($0, willCancel: $1) }
+      .sink { [weak self] in self?.show($0, willCancel: $1, hasText: $2) }
       .store(in: &subscriptions)
     voice.$level
       .receive(on: DispatchQueue.main)
       .sink { [weak self] level in
-        UIView.animate(withDuration: 0.12) { self?.circle.transform = CGAffineTransform(scaleX: 1 + level * 0.6, y: 1 + level * 0.6) }
+        UIView.animate(withDuration: 0.12, delay: 0, options: .allowUserInteraction) {
+          self?.circle.transform = CGAffineTransform(scaleX: 1 + level * 0.6, y: 1 + level * 0.6)
+        }
       }
       .store(in: &subscriptions)
   }
@@ -460,36 +473,44 @@ final class VoicePanelView: UIView {
   @available(*, unavailable)
   required init?(coder: NSCoder) { fatalError() }
 
-  private func show(_ state: VoiceInput.State, willCancel: Bool) {
-    let holding = voice.isHolding
-    bar.isHidden = holding
-    circle.backgroundColor = willCancel ? .systemRed : .systemBlue
-    mainButton.isEnabled = true
-    switch state {
-    case .idle:
-      title.text = "准备说话"
-      detail.text = "点「开始」说话"
-      mainButton.setTitle("开始", for: .normal)
-      circle.backgroundColor = .systemGray
-    case .opening:
-      title.text = "正在打开麦克风…"
-      detail.text = nil
-      mainButton.setTitle("说完了", for: .normal)
-      circle.backgroundColor = .systemGray
-    case .listening:
-      title.text = willCancel ? "松开取消" : "正在听…"
-      detail.text = holding ? (willCancel ? nil : "松开结束，上滑取消") : "最长一分钟"
-      mainButton.setTitle("说完了", for: .normal)
-    case .recognizing:
-      title.text = "识别中…"
-      detail.text = nil
-      mainButton.isEnabled = false
-      circle.backgroundColor = .systemGray
-    case .failed(let message, let needsApp):
-      title.text = message
-      detail.text = needsApp ? "请打开 App 的「翻译与语音」检查语音设置和麦克风权限" : nil
-      mainButton.setTitle(needsApp ? "打开 App" : "重说一次", for: .normal)
-      circle.backgroundColor = .systemGray
+  private func tap() {
+    switch voice.state {
+    case .opening, .listening: voice.finish()
+    case .recognizing: voice.canConfirm ? voice.confirm() : voice.cancel()
+    case .failed(_, needsApp: true): openApp()
+    default: voice.start(holding: false)
     }
+    if voice.state == .idle { context.toolPanel = nil }
+  }
+
+  private func show(_ state: VoiceInput.State, willCancel: Bool, hasText: Bool) {
+    // 说完了，字也已经在输入框里：回到按键，硅基流动的结果来了再换
+    if state == .recognizing, hasText, AssistantSettings.streamsSpeech, !context.translator.isActive {
+      if context.toolPanel == .voice { context.toolPanel = nil }
+      return
+    }
+    var symbol = "mic.fill", color = UIColor.systemGray, label = "开始说话"
+    problem.text = nil
+    switch state {
+    case .idle: break
+    case .opening: label = "正在打开麦克风"
+    case .listening:
+      symbol = willCancel ? "xmark" : "mic.fill"
+      color = willCancel ? .systemRed : .systemBlue
+      label = willCancel ? "松开取消" : "说完了"
+    case .recognizing:
+      color = .clear
+      label = "停止识别"
+    case .failed(let message, let needsApp):
+      // 没听到就是没听到，图标已经说明了
+      problem.text = message == VoiceInput.unheard ? nil : message
+      symbol = needsApp ? "gearshape.fill" : "arrow.clockwise"
+      label = needsApp ? "打开 App 检查语音设置" : "重说一次"
+    }
+    circle.setImage(UIImage(systemName: symbol, withConfiguration: UIImage.SymbolConfiguration(pointSize: 30, weight: .medium)), for: .normal)
+    circle.backgroundColor = color
+    circle.accessibilityLabel = label
+    circle.tintColor = state == .recognizing ? .systemBlue : .white
+    if state == .recognizing { revising.show(on: circle, size: 76) } else { revising.hide() }
   }
 }

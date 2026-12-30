@@ -52,7 +52,8 @@ public enum AppleSpeech {
     throw Failure.unsupported
   }
 
-  /// 边收边识别。audio 是 16 kHz 单声道 16 位 PCM，结束后返回全文；onPartial 给出到目前为止的全文
+  /// 边收边识别。audio 是 16 kHz 单声道 16 位 PCM，结束后返回全文；onPartial 给出到目前为止的全文。
+  /// 边说边出字的快速模式常漏标点，尤其是句尾和问号；说完用准确模式把整段重听一遍再定，约 0.1 秒
   public static func recognize(
     _ audio: AsyncStream<Data>,
     language: SpeechLanguage = SpeechSettings.language,
@@ -61,7 +62,17 @@ public enum AppleSpeech {
     #if compiler(>=6.2)
     if #available(iOS 26.0, *), let transcriber = await transcriber(language) {
       guard await status(of: transcriber) == .installed else { throw Failure.missing }
-      return try await recognize(audio, with: transcriber, onPartial: onPartial)
+      let recording = Recording()
+      let quick = try await recognize(audio.map { recording.keep($0) }, with: transcriber, onPartial: onPartial)
+      guard transcriber.isFast, let careful = await self.transcriber(language, isFast: false) else { return quick }
+      let again = AsyncStream<Data> { stream in
+        recording.pieces.forEach { stream.yield($0) }
+        stream.finish()
+      }
+      // 重听不成就用刚才的
+      let text = (try? await recognize(again, with: careful) { _ in }) ?? ""
+      try Task.checkCancellation()
+      return text.isEmpty ? quick : text
     }
     #endif
     throw Failure.unsupported
@@ -80,21 +91,32 @@ public enum AppleSpeech {
 #if compiler(>=6.2)
 @available(iOS 26.0, *)
 extension AppleSpeech {
+  /// 说过的话，留着重听。写完才会读
+  private final class Recording: @unchecked Sendable {
+    private(set) var pieces: [Data] = []
+
+    func keep(_ piece: Data) -> Data {
+      pieces.append(piece)
+      return piece
+    }
+  }
+
   /// 两种识别器的差别只在这里
   private struct Transcriber {
     let module: any SpeechModule
     let locale: Locale
     let installed: [Locale]
+    var isFast = false
     /// 逐条给出识别结果，后一个参数表示这条不会再改
     let read: (@MainActor (String, Bool) -> Void) async throws -> Void
   }
 
-  private static func transcriber(_ language: SpeechLanguage) async -> Transcriber? {
+  private static func transcriber(_ language: SpeechLanguage, isFast: Bool = true) async -> Transcriber? {
     let wanted = Locale(identifier: language.rawValue)
     if SpeechTranscriber.isAvailable, let locale = await SpeechTranscriber.supportedLocale(equivalentTo: wanted) {
       // 不加 fastResults 的话，说完一大段才出字
-      let module = SpeechTranscriber(locale: locale, transcriptionOptions: [], reportingOptions: [.volatileResults, .fastResults], attributeOptions: [])
-      return Transcriber(module: module, locale: locale, installed: await SpeechTranscriber.installedLocales) { receive in
+      let module = SpeechTranscriber(locale: locale, transcriptionOptions: [], reportingOptions: isFast ? [.volatileResults, .fastResults] : [], attributeOptions: [])
+      return Transcriber(module: module, locale: locale, installed: await SpeechTranscriber.installedLocales, isFast: isFast) { receive in
         for try await result in module.results { await receive(String(result.text.characters), result.isFinal) }
       }
     }
@@ -119,7 +141,7 @@ extension AppleSpeech {
   }
 
   private static func recognize(
-    _ audio: AsyncStream<Data>,
+    _ audio: some AsyncSequence<Data, Never> & Sendable,
     with transcriber: Transcriber,
     onPartial: @escaping @MainActor (String) -> Void
   ) async throws -> String {

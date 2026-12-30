@@ -191,6 +191,13 @@ public final class KeyboardPreviewViewController: UIViewController {
           step == "\n" ? self?.keyboard.textDocumentProxy.insertText(step) : self?.type(step)
         }
       }
+    case "voice-listening", "voice-cancel":
+      context.toolPanel = .voice
+      context.voiceInput.preview(.listening, text: "明天下午三点", willCancel: name == "voice-cancel")
+    case "voice-revising": context.voiceInput.preview(.recognizing, text: "明天下午三点开会")
+    case "voice-waiting", "voice-unheard":
+      context.toolPanel = .voice
+      context.voiceInput.preview(name == "voice-waiting" ? .recognizing : .failed("没听到说话", needsApp: false))
     case "voice":
       context.voiceInput.start(holding: false)
       context.toolPanel = .voice

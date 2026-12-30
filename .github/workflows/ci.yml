@@ -15,7 +15,7 @@ permissions:
 jobs:
   ipa:
     if: ${{ !inputs.only || inputs.only == 'ipa' }}
-    runs-on: macos-15-intel
+    runs-on: macos-26
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
@@ -50,13 +50,15 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        package: [HamsterKit, HamsterKeyboardKit]
-    runs-on: macos-15-intel
+        package: [HamsterKit, HamsterKeyboardKit, HamsteriOS]
+    runs-on: macos-26
     timeout-minutes: 60
     env:
       P: ${{ matrix.package }}
     steps:
       - uses: actions/checkout@v7
+      - name: Schemas
+        run: make schema
       - name: Test
         run: |
           ID=$(xcrun simctl list devices available -j | jq -r '[.devices[][]|select(.name|startswith("iPhone"))][0].udid')
@@ -72,7 +74,7 @@ jobs:
 
   simulator:
     if: ${{ !inputs.only || inputs.only == 'simulator' }}
-    runs-on: macos-15-intel
+    runs-on: macos-26
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
@@ -82,7 +84,7 @@ jobs:
         run: |
           set -o pipefail
           xcodebuild build -project Hamster.xcodeproj -scheme Hamster -configuration Debug \
-            -destination 'generic/platform=iOS Simulator' -derivedDataPath build/dd ARCHS=x86_64 \
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath build/dd ARCHS=arm64 \
             CODE_SIGN_IDENTITY=- 2>&1 | tee sim.log | grep -E 'error:|BUILD' || { tail -60 sim.log; exit 1; }
       - name: Screenshots
         run: |

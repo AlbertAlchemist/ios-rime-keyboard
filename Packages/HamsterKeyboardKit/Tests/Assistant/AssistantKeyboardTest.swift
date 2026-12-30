@@ -263,6 +263,7 @@ final class AssistantKeyboardTest: XCTestCase {
 
     AssistantSettings.streamsSpeech = true
     let voice = VoiceInput()
+    voice.tail = 0
     voice.liveRecognizer = { nil }
     var requests: [Int] = [], partials: [String] = [], result: String?
     voice.transcribe = { requests.append($0.count); return "第\(requests.count)次" }

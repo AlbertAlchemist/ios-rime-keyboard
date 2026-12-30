@@ -201,6 +201,8 @@ class KeyboardToolbarView: NibLessView {
       (item.flatMap { itemButtons[$0] } ?? moreButton).tintColor = .systemBlue
     }
 
+    let voice = keyboardContext.voiceInput
+    if voice.state == .recognizing, voice.canConfirm { itemButtons[.voice]?.tintColor = .systemBlue }
     if AssistantSettings.usesAppleJudge { itemButtons[.apple]?.tintColor = .systemBlue }
     if keyboardContext.translator.isActive { itemButtons[.translate]?.tintColor = .systemBlue }
 
@@ -225,11 +227,30 @@ class KeyboardToolbarView: NibLessView {
   }
 
   private func toggle(_ panel: ToolPanel) {
+    keyboardContext.voiceInput.confirm()
     if keyboardContext.toolPanel == .voice { keyboardContext.voiceInput.cancel() }
     keyboardContext.toolPanel = keyboardContext.toolPanel == panel ? nil : panel
   }
 
+  /// 说完了，字还在修改：麦克风变成白圈，点一下就停。工具栏上没放麦克风的，临时放一个
+  private let revising = RevisingMark()
+  private lazy var temporaryVoiceButton = makeButton(symbol: KeyboardTool.voice.symbol, label: KeyboardTool.voice.title) { [weak self] in self?.toggleVoice() }
+
+  private func showRevising(_ isRevising: Bool) {
+    let button = itemButtons[.voice] ?? temporaryVoiceButton
+    guard isRevising else {
+      revising.hide()
+      temporaryVoiceButton.removeFromSuperview()
+      return updateButtons()
+    }
+    if button === temporaryVoiceButton, button.superview == nil { commonFunctionBar.addArrangedSubview(button) }
+    revising.show(on: button, size: 30)
+    button.tintColor = .systemBlue
+  }
+
   private func toggleVoice() {
+    // 正在修改时点它：就用现在的字
+    if keyboardContext.voiceInput.state == .recognizing, keyboardContext.toolPanel != .voice { return keyboardContext.voiceInput.confirm() }
     let isOpen = keyboardContext.toolPanel == .voice
     toggle(.voice)
     if !isOpen { keyboardContext.voiceInput.start(holding: false) }
@@ -247,6 +268,13 @@ class KeyboardToolbarView: NibLessView {
         self.handwritingBar.backgroundColor = .keyboardPlate(dark: self.keyboardContext.colorScheme == .dark, opaque: true)
         self.bringSubviewToFront(self.handwritingBar)
       }
+      .store(in: &subscriptions)
+    keyboardContext.voiceInput.$state.combineLatest(keyboardContext.voiceInput.$canConfirm, keyboardContext.$toolPanel)
+      .map { $0 == .recognizing && $1 && $2 != .voice }
+      .removeDuplicates()
+      .dropFirst()
+      .receive(on: DispatchQueue.main)
+      .sink { [weak self] in self?.showRevising($0) }
       .store(in: &subscriptions)
     // 面板开关、方案选项变化时更新按钮
     keyboardContext.$toolPanel

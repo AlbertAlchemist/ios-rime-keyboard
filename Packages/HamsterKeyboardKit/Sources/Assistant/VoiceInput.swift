@@ -23,6 +23,8 @@ public final class VoiceInput: ObservableObject {
   @Published public private(set) var level: CGFloat = 0
   /// 手指上滑到取消区
   @Published public var willCancel = false
+  /// 等结果时已经有字了，可以不等、直接用
+  @Published public private(set) var canConfirm = false
   /// 按住空格开始的，松手就结束
   public private(set) var isHolding = false
 
@@ -30,6 +32,10 @@ public final class VoiceInput: ObservableObject {
   var onText: ((String) -> Void)?
   /// 还在说的时候，到目前为止识别出的文字；空串表示撤掉
   var onPartial: ((String) -> Void)?
+  /// 字已经由 App 定下来了，不要再改
+  var onLeave: (() -> Void)?
+  /// 麦克风开好了，可以说了。只叫一次
+  var onReady: (() -> Void)?
   var transcribe: (Data) async throws -> String = { try await AssistantClient().transcribe(wav: AssistantClient.wav(pcm: AssistantClient.trimmed(pcm: $0))) }
   /// 苹果本地识别，收着录音实时出字；nil 表示只用硅基流动
   var liveRecognizer: () -> LiveRecognizer? = {
@@ -44,6 +50,7 @@ public final class VoiceInput: ObservableObject {
 
   typealias LiveRecognizer = (AsyncStream<Data>, @escaping @MainActor (String) -> Void) async throws -> String
 
+  static let unheard = "没听到说话"
   static let maxSeconds = 60
   private static let bytesPerSecond = 32000
 
@@ -61,12 +68,25 @@ public final class VoiceInput: ObservableObject {
 
   /// 边说边识别：每次把到目前为止的整段送去识别，后面的结果会改正前面的
   private var draft: (task: Task<String, Error>, bytes: Int)?
-  private var drafted: (text: String, bytes: Int)?
+  private var drafted: (text: String, bytes: Int)? {
+    didSet { canConfirm = drafted?.text.isEmpty == false }
+  }
   private var draftedBytes = 0
   /// 最后一次有人声的位置
   private var voicedBytes = 0
   private var loudest: CGFloat = 0
   private var released = Date()
+
+  /// 声音是一小段一小段送来的，松手后多录这么久（秒），最后一个字才完整
+  var tail = 0.15
+  private var isTailing = false
+  /// 最近一次自己往输入框里写字的时间
+  private var shownAt = Date.distantPast
+
+  /// 还没确定是长按，先把麦克风打开。这时录到的先存着，不是长按就丢掉
+  private var isPreparing = false
+  private var isPrepared = false
+  private var early = Data()
 
   /// 提前把网页备好，按下空格时能更快开始录音
   func attach(to view: UIView) {
@@ -82,26 +102,81 @@ public final class VoiceInput: ObservableObject {
   public var hasAccess: () -> Bool = { true }
 
   public func start(holding: Bool) {
+    confirm()
     guard state != .opening, state != .listening, state != .recognizing else { return }
+    let isPreparing = isPreparing, early = early
+    self.isPreparing = false
+    self.early = Data()
     guard hasAccess() else {
+      if isPreparing { microphone?.stop() }
       state = .failed(AssistantError.noAccess.localizedDescription, needsApp: false)
       return
     }
     let recognizer = liveRecognizer()
     guard recognizer != nil || hasKey() else {
+      if isPreparing { microphone?.stop() }
       state = .failed(AssistantError.noKey.localizedDescription, needsApp: true)
       return
     }
     guard let microphone = microphone else { return }
     isHolding = holding
     willCancel = false
+    if !holding { onReady = nil }
     finishWhenOpened = false
     resetAudio()
     liveProblem = nil
     state = .opening
     if let recognizer = recognizer { listen(with: recognizer) }
     if recognizer == nil || (finishesInCloud() && hasKey()) { AssistantClient().warmUp() }
+    guard isPreparing else { return microphone.start() }
+    guard isPrepared else { return }
+    opened()
+    if !early.isEmpty { append(early) }
+  }
+
+  /// 可能要说话：先打开麦克风，省下等它的时间
+  func prepare() {
+    switch state {
+    case .idle, .failed: break
+    default: return
+    }
+    guard !isPreparing, hasAccess(), let microphone = microphone else { return }
+    isPreparing = true
+    isPrepared = false
+    early = Data()
     microphone.start()
+  }
+
+  /// 不是要说话，关掉
+  func stopPreparing() {
+    guard isPreparing else { return }
+    isPreparing = false
+    early = Data()
+    microphone?.stop()
+  }
+
+  /// 接着打字、点别的地方：不等硅基流动了，看到什么就用什么
+  public func confirm() {
+    guard state == .recognizing, let shown = drafted?.text, !shown.isEmpty else { return }
+    request?.cancel()
+    deliver(shown, by: Self.unhurried)
+  }
+
+  /// 输入框变了。不是自己改的，就是用户点了输入框或者发出去了，字已经留下，别再动它
+  func hostChanged() {
+    guard state == .recognizing, canConfirm, Date().timeIntervalSince(shownAt) > 0.3 else { return }
+    request?.cancel()
+    note(Self.unhurried)
+    resetAudio()
+    state = .idle
+    onLeave?()
+  }
+
+  private static let unhurried = "没等硅基流动，用了当时的字"
+
+  private func show(_ text: String) {
+    shownAt = Date()
+    onPartial?(text)
   }
 
   /// 说完了，去识别
@@ -112,10 +187,22 @@ public final class VoiceInput: ObservableObject {
       // 麦克风还没打开就松手了，当作没说
       cancel()
     case .listening:
-      microphone?.stop()
       // 不到 0.3 秒，多半是误触
       guard audio.count > Self.bytesPerSecond * 3 / 10 else { return cancel() }
-      recognize()
+      released = Date()
+      guard tail > 0 else {
+        microphone?.stop()
+        return recognize()
+      }
+      isTailing = true
+      state = .recognizing
+      request = Task { [weak self, tail] in
+        try? await Task.sleep(nanoseconds: UInt64(tail * 1_000_000_000))
+        guard !Task.isCancelled, let self = self, self.isTailing else { return }
+        self.isTailing = false
+        self.microphone?.stop()
+        self.recognize()
+      }
     default: break
     }
   }
@@ -132,17 +219,23 @@ public final class VoiceInput: ObservableObject {
 
   /// 键盘收起
   func close() {
+    confirm()
     cancel()
+    isPreparing = false
+    early = Data()
     microphone?.close()
     microphone = nil
   }
 
   private func discard() {
-    if drafted != nil { onPartial?("") }
+    if drafted != nil { show("") }
     resetAudio()
   }
 
   private func resetAudio() {
+    // 还在收最后一点声音就被打断，麦克风也要关
+    if isTailing { microphone?.stop() }
+    isTailing = false
     live?.task.cancel()
     live = nil
     cloud?.cancel()
@@ -158,27 +251,39 @@ public final class VoiceInput: ObservableObject {
   }
 
   func opened() {
+    if isPreparing {
+      isPrepared = true
+      return
+    }
     guard state == .opening else {
       microphone?.stop()
       return
     }
     state = .listening
+    onReady?()
+    onReady = nil
   }
 
   func append(_ data: Data) {
-    guard state == .listening else { return }
+    if isPreparing { return early.append(data) }
+    guard state == .listening || isTailing else { return }
     audio.append(data)
     live?.feed.yield(data)
     level = Self.level(of: data)
     loudest = max(loudest, level)
     if level > max(0.2, loudest * 0.5) { voicedBytes = audio.count }
     sendDraft()
-    if audio.count >= Self.bytesPerSecond * Self.maxSeconds { finish() }
+    if state == .listening, audio.count >= Self.bytesPerSecond * Self.maxSeconds { finish() }
   }
 
   private func failed(_ message: String) {
+    // 还不知道是不是要说话，先不打扰；真要说话时会再开一次
+    if isPreparing { return isPreparing = false }
     // 说到一半断了，已经录到的照样识别
-    if state == .listening, audio.count > Self.bytesPerSecond { return recognize() }
+    if state == .listening, audio.count > Self.bytesPerSecond {
+      released = Date()
+      return recognize()
+    }
     guard state == .opening || state == .listening else { return }
     discard()
     state = .failed(message, needsApp: true)
@@ -191,7 +296,7 @@ public final class VoiceInput: ObservableObject {
         guard !Task.isCancelled, let self = self else { return }
         // 只是说到一半的，留着出错时用
         self.drafted = (text, -1)
-        if AssistantSettings.streamsSpeech { self.onPartial?(text) }
+        if AssistantSettings.streamsSpeech { self.show(text) }
       }
     }
     live = (task, feed)
@@ -233,12 +338,11 @@ public final class VoiceInput: ObservableObject {
       self.draft = nil
       guard self.state == .listening, let text = text else { return }
       self.drafted = (text, bytes)
-      self.onPartial?(text)
+      self.show(text)
     }
   }
 
   private func recognize() {
-    released = Date()
     let audio = audio, voiced = voicedBytes, transcribe = transcribe
     level = 0
     // 停顿后没再说话：刚才那次就是完整的
@@ -275,7 +379,7 @@ public final class VoiceInput: ObservableObject {
         if let drafted = self.drafted { return self.deliver(drafted.text) }
         self.resetAudio()
         if case AssistantError.empty = error {
-          self.state = .failed("没听到说话", needsApp: false)
+          self.state = .failed(Self.unheard, needsApp: false)
         } else {
           self.state = .failed(Self.reason(error), needsApp: false)
         }
@@ -299,7 +403,7 @@ public final class VoiceInput: ObservableObject {
       let problem: String
       switch reply {
       case nil: problem = "太慢"
-      case .success: problem = "没听到说话"
+      case .success: problem = Self.unheard
       case .failure(let error): problem = error.localizedDescription
       }
       var text = (try? await apple.value) ?? ""
@@ -317,7 +421,7 @@ public final class VoiceInput: ObservableObject {
       if case .failure(let error) = late, !Self.isEmpty(error) {
         self.state = .failed(Self.reason(error), needsApp: false)
       } else {
-        self.state = .failed("没听到说话", needsApp: false)
+        self.state = .failed(Self.unheard, needsApp: false)
       }
     }
   }
@@ -348,12 +452,27 @@ public final class VoiceInput: ObservableObject {
   }
 
   private func deliver(_ text: String, by source: String? = nil) {
-    let engine = source ?? liveProblem.map { "硅基流动，苹果本地没用上：\($0)" } ?? (live == nil ? SpeechEngine.siliconflow : .apple).title
-    AssistantSettings.speechTiming = String(format: "说了 %.1f 秒，松手后等了 %.1f 秒", Double(audio.count) / Double(Self.bytesPerSecond), Date().timeIntervalSince(released)) + "（\(engine)）"
+    note(source)
     drafted = nil
     resetAudio()
     state = .idle
     onText?(text)
+  }
+
+  private func note(_ source: String?) {
+    let engine = source ?? liveProblem.map { "硅基流动，苹果本地没用上：\($0)" } ?? (live == nil ? SpeechEngine.siliconflow : .apple).title
+    AssistantSettings.speechTiming = String(format: "说了 %.1f 秒，松手后等了 %.1f 秒", Double(audio.count) / Double(Self.bytesPerSecond), Date().timeIntervalSince(released)) + "（\(engine)）"
+  }
+
+  /// 预览界面用：直接摆出某个状态
+  public func preview(_ state: State, text: String = "", willCancel: Bool = false) {
+    resetAudio()
+    if !text.isEmpty {
+      drafted = (text, -1)
+      show(text)
+    }
+    self.willCancel = willCancel
+    self.state = state
   }
 
   /// 测试用：跳过真的麦克风

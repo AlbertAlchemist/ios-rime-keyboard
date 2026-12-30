@@ -142,6 +142,10 @@ open class KeyboardInputViewController: UIInputViewController, KeyboardControlle
   // MARK: - 联网调试
 
   private var baseConfiguration: HamsterConfiguration?
+  /// 语音认出的字，已经在输入框里看到过
+  private var voiceTextIsVisible = false
+  private var checkVoiceText: () -> Void = {}
+
   /// 最近一次打字的时间
   private var lastInputDate = Date.distantPast
   private var styleTask: Task<Void, Never>?
@@ -222,16 +226,22 @@ open class KeyboardInputViewController: UIInputViewController, KeyboardControlle
       guard let self = self, self.rimeContext.isTraditionalMode(self.simplifiedModeKey) else { return text }
       return text.traditionalChinese
     }
-    var showsPartial = false
+    var showsPartial = false, partial = ""
     voice.onPartial = { [weak self] text in
       let text = script(text)
       showsPartial = !text.isEmpty
+      partial = text
+      self?.voiceTextIsVisible = false
       self?.textDocumentProxy.setMarkedText(text, selectedRange: NSRange(location: text.utf16.count, length: 0))
     }
     voice.onText = { [weak self] text in
       guard let self = self else { return }
       let text = script(text)
-      if showsPartial, !self.keyboardContext.translator.isActive {
+      defer { self.voiceTextIsVisible = false }
+      // 刚才还在输入框里的字没了，是已经发出去了，别再补一遍
+      if self.voiceTextIsVisible, !self.showsBeforeCursor(partial) {
+        self.mainTextDocumentProxy.unmarkText()
+      } else if showsPartial, !self.keyboardContext.translator.isActive {
         // 输入框里已经有还没定下来的文字，换成最终的再定下来
         self.mainTextDocumentProxy.setMarkedText(text, selectedRange: NSRange(location: text.utf16.count, length: 0))
         self.mainTextDocumentProxy.unmarkText()
@@ -239,8 +249,22 @@ open class KeyboardInputViewController: UIInputViewController, KeyboardControlle
         self.textDocumentProxy.insertText(text)
       }
       showsPartial = false
-      self.keyboardContext.toolPanel = nil
+      if self.keyboardContext.toolPanel == .voice { self.keyboardContext.toolPanel = nil }
     }
+    voice.onLeave = { [weak self] in
+      showsPartial = false
+      self?.voiceTextIsVisible = false
+      self?.mainTextDocumentProxy.unmarkText()
+    }
+    checkVoiceText = { [weak self] in
+      guard let self = self, showsPartial else { return }
+      if self.showsBeforeCursor(partial) { self.voiceTextIsVisible = true }
+      voice.hostChanged()
+    }
+  }
+
+  private func showsBeforeCursor(_ text: String) -> Bool {
+    (mainTextDocumentProxy.documentContextBeforeInput ?? "").hasSuffix(text.suffix(5))
   }
 
   /// 方案里控制简繁的开关名
@@ -617,6 +641,7 @@ open class KeyboardInputViewController: UIInputViewController, KeyboardControlle
   /// 当文档中的选择发生变化时，通知输入委托。
   override open func selectionDidChange(_ textInput: UITextInput?) {
     super.selectionDidChange(textInput)
+    checkVoiceText()
     rimeContext.hostTouched.send()
     resetAutocomplete()
   }
@@ -641,6 +666,7 @@ open class KeyboardInputViewController: UIInputViewController, KeyboardControlle
   ///   * textInput: 采用 UITextInput 协议的文档实例。
   override open func textDidChange(_ textInput: UITextInput?) {
     super.textDidChange(textInput)
+    checkVoiceText()
     rimeContext.hostTouched.send()
 //    performAutocomplete()
 //    performTextContextSync()

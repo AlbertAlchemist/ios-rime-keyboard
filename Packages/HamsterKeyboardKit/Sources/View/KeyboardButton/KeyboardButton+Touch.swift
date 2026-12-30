@@ -43,6 +43,7 @@ public extension KeyboardButton {
     repeatDate = nil
     repeatTimer.stop()
 
+    if item.action == .space { keyboardContext.voiceInput.stopPreparing() }
     endHoldingVoice(cancelled: touch.phase == .cancelled)
 
     defer {
@@ -75,6 +76,7 @@ public extension KeyboardButton {
 
   func tryHandleCancel() {
     isPressed = false
+    if item.action == .space { keyboardContext.voiceInput.stopPreparing() }
     endHoldingVoice(cancelled: true)
     updateButtonStyle(isPressed: false)
     touchBeginTimestamp = nil
@@ -98,6 +100,12 @@ public extension KeyboardButton {
       guard let self = self else { return }
       guard self.longPressDate == date else { return }
       self.longPressAction()
+    }
+    // 打字时点空格不到 0.2 秒；按得更久，多半是要说话，先开麦克风
+    guard item.action == .space, holdSpaceToTalk else { return }
+    DispatchQueue.main.asyncAfter(deadline: .now() + min(0.2, longPressDelay)) { [weak self] in
+      guard let self = self, self.longPressDate == date else { return }
+      self.keyboardContext.voiceInput.prepare()
     }
   }
 
@@ -216,7 +224,11 @@ public extension KeyboardButton {
     shouldApplyReleaseAction = shouldApplyReleaseAction && item.action != .space
     Logger.statistics.debug("longPressAction()")
     if holdSpaceToTalk {
-      (actionHandler as? StandardKeyboardActionHandler)?.triggerFeedback(for: .longPress, on: item.action)
+      // 麦克风开好了才震，震了就可以说
+      keyboardContext.voiceInput.onReady = { [weak self] in
+        guard let self = self else { return }
+        (self.actionHandler as? StandardKeyboardActionHandler)?.triggerFeedback(for: .longPress, on: self.item.action)
+      }
       keyboardContext.voiceInput.start(holding: true)
       keyboardContext.toolPanel = .voice
       return
@@ -308,6 +320,7 @@ public extension KeyboardButton {
     let distance = CGPoint(x: abs(current.x - start.x), y: abs(current.y - start.y))
     guard distance.x > 12, distance.x > distance.y * 2, holdSpaceToTalk else { return false }
     longPressDate = nil
+    keyboardContext.voiceInput.stopPreparing()
     shouldApplyReleaseAction = false
     handler.isSpaceDragGestureActive = true
     return true

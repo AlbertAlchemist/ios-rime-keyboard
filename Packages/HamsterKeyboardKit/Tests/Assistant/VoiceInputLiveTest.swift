@@ -26,6 +26,7 @@ final class VoiceInputLiveTest: XCTestCase {
     voice.transcribe = { [unowned self] in uploads.append($0.count); return "云端" }
     voice.hasKey = { true }
     voice.finishesInCloud = { false }
+    voice.tail = 0
   }
 
   /// failAt：收到第几段时出错；final：松手后给的全文，nil 表示一直不给，空串表示没听到
@@ -44,7 +45,7 @@ final class VoiceInputLiveTest: XCTestCase {
     }
   }
 
-  private func pause() async { try? await Task.sleep(nanoseconds: 60_000_000) }
+  private func pause() async { try? await Task.sleep(nanoseconds: 300_000_000) }
 
   private func speak(_ count: Int) async {
     for _ in 0 ..< count { voice.append(chunk) }
@@ -246,6 +247,186 @@ final class VoiceInputLiveTest: XCTestCase {
     XCTAssertTrue(stopped)
     XCTAssertNil(result)
     XCTAssertEqual(partials.last, "")
+    XCTAssertEqual(voice.state, .idle)
+  }
+
+  /// 等硅基流动时接着打字：马上用当时的字，请求停掉
+  func testConfirmSkipsCloud() async {
+    var stopped = false
+    voice.finishesInCloud = { true }
+    voice.transcribe = { _ in
+      do { try await Task.sleep(nanoseconds: 60_000_000_000) } catch { stopped = true; throw error }
+      return "云端"
+    }
+    use()
+    voice.beginForTesting()
+    XCTAssertFalse(voice.canConfirm)
+    await speak(4)
+    voice.confirm()
+    XCTAssertEqual(voice.state, .listening, "还在说，不算")
+    voice.finish()
+    await pause()
+    XCTAssertEqual(voice.state, .recognizing)
+    XCTAssertTrue(voice.canConfirm)
+    voice.confirm()
+    XCTAssertEqual(result, "第4段")
+    await pause()
+    XCTAssertTrue(stopped)
+    XCTAssertEqual(voice.state, .idle)
+    XCTAssertFalse(voice.canConfirm)
+    XCTAssertTrue(AssistantSettings.speechTiming.contains("没等硅基流动"))
+  }
+
+  /// 说完面板就收起；按别的键就用当时的字
+  func testPanelClosesAndKeyConfirms() async throws {
+    voice.finishesInCloud = { true }
+    voice.transcribe = { _ in try await Task.sleep(nanoseconds: 60_000_000_000); return "云端" }
+    use()
+    let context = KeyboardContext()
+    let panel = VoicePanelView(context: context, voice: voice, openApp: {})
+    panel.frame = CGRect(x: 0, y: 0, width: 393, height: 230)
+    context.toolPanel = .voice
+    voice.beginForTesting()
+    await speak(4)
+    voice.willCancel = true
+    await pause()
+    voice.willCancel = false
+    panel.circle.sendActions(for: .touchUpInside)
+    XCTAssertEqual(voice.state, .recognizing)
+    await pause()
+    XCTAssertNil(context.toolPanel)
+    XCTAssertNil(result)
+    voice.confirm()
+    XCTAssertEqual(result, "第4段")
+    XCTAssertEqual(voice.state, .idle)
+  }
+
+  /// 还没有字：面板留着等；没听到再点一下重说
+  func testPanelWaitsWithoutText() async {
+    voice.liveRecognizer = { nil }
+    voice.transcribe = { _ in try await Task.sleep(nanoseconds: 600_000_000); throw AssistantError.empty }
+    let context = KeyboardContext()
+    let panel = VoicePanelView(context: context, voice: voice, openApp: {})
+    panel.frame = CGRect(x: 0, y: 0, width: 393, height: 230)
+    context.toolPanel = .voice
+    voice.beginForTesting()
+    await speak(4)
+    voice.finish()
+    await pause()
+    XCTAssertEqual(context.toolPanel, .voice)
+    await pause()
+    await pause()
+    XCTAssertEqual(voice.state, .failed("没听到说话", needsApp: false))
+  }
+
+  /// 点了输入框或已经发出去：不再动输入框；自己刚写字引起的变化不算
+  func testHostChanged() async {
+    var left = 0
+    voice.onLeave = { left += 1 }
+    voice.finishesInCloud = { true }
+    voice.transcribe = { _ in try await Task.sleep(nanoseconds: 60_000_000_000); return "云端" }
+    use()
+    voice.beginForTesting()
+    await speak(4)
+    voice.hostChanged()
+    XCTAssertEqual(voice.state, .listening)
+    for _ in 0 ..< 2 { voice.append(chunk) }
+    try? await Task.sleep(nanoseconds: 50_000_000)
+    voice.finish()
+    voice.hostChanged()
+    XCTAssertEqual(voice.state, .recognizing)
+    await pause()
+    await pause()
+    voice.hostChanged()
+    XCTAssertEqual(voice.state, .idle)
+    XCTAssertEqual(left, 1)
+    XCTAssertNil(result)
+    XCTAssertNotEqual(partials.last, "")
+  }
+
+  /// 键盘收起：字留下
+  func testCloseKeepsText() async {
+    voice.finishesInCloud = { true }
+    voice.transcribe = { _ in try await Task.sleep(nanoseconds: 60_000_000_000); return "云端" }
+    use()
+    voice.beginForTesting()
+    await speak(4)
+    voice.finish()
+    voice.close()
+    XCTAssertEqual(result, "第4段")
+    XCTAssertNotEqual(partials.last, "")
+  }
+
+  /// 松手后还收最后一点声音；这时就接着打字，录音根本不发出去
+  func testTail() async {
+    voice.finishesInCloud = { true }
+    voice.tail = 0.1
+    use()
+    voice.beginForTesting()
+    await speak(4)
+    voice.finish()
+    XCTAssertEqual(voice.state, .recognizing)
+    voice.append(chunk)
+    try? await Task.sleep(nanoseconds: 200_000_000)
+    XCTAssertEqual(uploads, [5 * 3200])
+    XCTAssertEqual(result, "云端")
+
+    uploads = []
+    voice.beginForTesting()
+    await speak(4)
+    voice.finish()
+    voice.confirm()
+    try? await Task.sleep(nanoseconds: 200_000_000)
+    XCTAssertEqual(result, "第4段")
+    XCTAssertEqual(uploads, [])
+
+    result = nil
+    voice.beginForTesting()
+    await speak(4)
+    voice.finish()
+    voice.cancel()
+    try? await Task.sleep(nanoseconds: 200_000_000)
+    XCTAssertNil(result)
+    XCTAssertEqual(voice.state, .idle)
+  }
+
+  /// 长按还没算数时先开麦：算数后，前面录到的不丢；不算数就全部丢掉
+  func testPrepare() async {
+    voice.finishesInCloud = { true }
+    use()
+    voice.attach(to: UIView())
+    voice.prepare()
+    voice.opened()
+    voice.append(chunk)
+    voice.append(chunk)
+    XCTAssertEqual(voice.state, .idle)
+    voice.start(holding: true)
+    XCTAssertEqual(voice.state, .listening)
+    voice.append(chunk)
+    voice.append(chunk)
+    voice.finish()
+    await pause()
+    XCTAssertEqual(uploads, [4 * 3200])
+    XCTAssertEqual(result, "云端")
+
+    // 只是点了一下空格
+    voice.prepare()
+    voice.opened()
+    voice.append(chunk)
+    voice.stopPreparing()
+    voice.append(chunk)
+    XCTAssertEqual(voice.state, .idle)
+    // 长按算数时麦克风还没开好
+    var ready = 0
+    voice.onReady = { ready += 1 }
+    voice.prepare()
+    voice.start(holding: true)
+    XCTAssertEqual(voice.state, .opening)
+    XCTAssertEqual(ready, 0)
+    voice.opened()
+    XCTAssertEqual(ready, 1)
+    XCTAssertEqual(voice.state, .listening)
+    voice.close()
     XCTAssertEqual(voice.state, .idle)
   }
 
