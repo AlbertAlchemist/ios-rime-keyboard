@@ -416,7 +416,7 @@ final class ClipboardPanelView: UIView, UITableViewDataSource, UITableViewDelega
   }
 }
 
-/// 只有一个麦克风：蓝色在听，红色是松开取消，白色在修改。点它开始或说完，再点工具栏的麦克风关掉
+/// 只有一个麦克风：淡蓝色从小长大，长好了就是在听；红色是松开取消，白色在修改。点它开始或说完，再点工具栏的麦克风关掉
 final class VoicePanelView: UIView {
   private let context: KeyboardContext
   private let voice: VoiceInput
@@ -426,6 +426,9 @@ final class VoicePanelView: UIView {
   let circle = UIButton(type: .custom)
   private let revising = RevisingMark()
   private var subscriptions = Set<AnyCancellable>()
+  /// 没有声音时的大小
+  private var size: CGFloat = 0.8
+  private var level: CGFloat = 0
 
   init(context: KeyboardContext, voice: VoiceInput, openApp: @escaping () -> Void) {
     self.context = context
@@ -463,15 +466,20 @@ final class VoicePanelView: UIView {
     voice.$level
       .receive(on: DispatchQueue.main)
       .sink { [weak self] level in
-        UIView.animate(withDuration: 0.12, delay: 0, options: .allowUserInteraction) {
-          self?.circle.transform = CGAffineTransform(scaleX: 1 + level * 0.6, y: 1 + level * 0.6)
-        }
+        guard let self = self, self.level != level else { return }
+        self.level = level
+        UIView.animate(withDuration: 0.12, delay: 0, options: .allowUserInteraction) { self.resize() }
       }
       .store(in: &subscriptions)
   }
 
   @available(*, unavailable)
   required init?(coder: NSCoder) { fatalError() }
+
+  private func resize() {
+    let scale = size * (1 + level * 0.6)
+    circle.transform = CGAffineTransform(scaleX: scale, y: scale)
+  }
 
   private func tap() {
     switch voice.state {
@@ -489,11 +497,14 @@ final class VoicePanelView: UIView {
       if context.toolPanel == .voice { context.toolPanel = nil }
       return
     }
-    var symbol = "mic.fill", color = UIColor.systemGray, label = "开始说话"
+    var symbol = "mic.fill", color = UIColor.systemGray, label = "开始说话", size: CGFloat = 1
     problem.text = nil
     switch state {
-    case .idle: break
-    case .opening: label = "正在打开麦克风"
+    case .idle, .opening:
+      // 不停在灰色上：淡蓝色小一圈，麦克风一开好就长到位
+      color = .systemBlue.withAlphaComponent(0.4)
+      size = 0.8
+      if state == .opening { label = "正在打开麦克风" }
     case .listening:
       symbol = willCancel ? "xmark" : "mic.fill"
       color = willCancel ? .systemRed : .systemBlue
@@ -508,7 +519,12 @@ final class VoicePanelView: UIView {
       label = needsApp ? "打开 App 检查语音设置" : "重说一次"
     }
     circle.setImage(UIImage(systemName: symbol, withConfiguration: UIImage.SymbolConfiguration(pointSize: 30, weight: .medium)), for: .normal)
-    circle.backgroundColor = color
+    let grows = self.size < 1 && size == 1
+    self.size = size
+    UIView.animate(withDuration: grows ? 0.3 : 0, delay: 0, usingSpringWithDamping: 0.6, initialSpringVelocity: 0, options: [.allowUserInteraction, .beginFromCurrentState]) {
+      self.circle.backgroundColor = color
+      self.resize()
+    }
     circle.accessibilityLabel = label
     circle.tintColor = state == .recognizing ? .systemBlue : .white
     if state == .recognizing { revising.show(on: circle, size: 76) } else { revising.hide() }

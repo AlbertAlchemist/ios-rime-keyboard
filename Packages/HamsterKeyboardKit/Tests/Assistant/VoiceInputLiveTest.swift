@@ -430,6 +430,57 @@ final class VoiceInputLiveTest: XCTestCase {
     XCTAssertEqual(voice.state, .idle)
   }
 
+  /// 等麦克风时是淡蓝色、小一圈，开好了长到位；不出现灰色
+  func testPanelGrows() async {
+    let context = KeyboardContext()
+    let panel = VoicePanelView(context: context, voice: voice) {}
+    func look() async -> (color: UIColor?, scale: CGFloat) {
+      try? await Task.sleep(nanoseconds: 50_000_000)
+      return (panel.circle.backgroundColor, panel.circle.transform.a)
+    }
+    for state in [VoiceInput.State.idle, .opening] {
+      voice.preview(state)
+      let now = await look()
+      XCTAssertEqual(now.color, .systemBlue.withAlphaComponent(0.4))
+      XCTAssertEqual(now.scale, 0.8, accuracy: 0.01)
+    }
+    voice.preview(.listening)
+    let heard = await look()
+    XCTAssertEqual(heard.color, .systemBlue)
+    XCTAssertEqual(heard.scale, 1, accuracy: 0.01)
+    voice.preview(.failed(VoiceInput.unheard, needsApp: false))
+    let failed = await look()
+    XCTAssertEqual(failed.color, .systemGray)
+    voice.preview(.idle)
+  }
+
+  /// 停下来以后按空格，开麦和算数都更早；正在打字时照旧
+  func testHoldTimes() {
+    voice.isQuiet = { _ in true }
+    XCTAssertEqual(voice.holdTimes(usual: 0.5).prepare, 0.1)
+    XCTAssertEqual(voice.holdTimes(usual: 0.5).talk, 0.3)
+    XCTAssertEqual(voice.holdTimes(usual: 0.25).talk, 0.25)
+    voice.isQuiet = { _ in false }
+    XCTAssertEqual(voice.holdTimes(usual: 0.5).prepare, 0.2)
+    XCTAssertEqual(voice.holdTimes(usual: 0.5).talk, 0.5)
+    voice.isQuiet = { _ in true }
+  }
+
+  /// 提前装好录音的网页要多久、占多少，记在日志里
+  func testWarmUpIsQuick() async {
+    let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 300, height: 300))
+    var times: [Double] = []
+    for _ in 0 ..< 3 {
+      let microphone = KeyboardMicrophone(host: window), start = Date()
+      microphone.warmUp()
+      times.append(Date().timeIntervalSince(start) * 1000)
+      try? await Task.sleep(nanoseconds: 600_000_000)
+      microphone.close()
+    }
+    print("[WarmUp] \(times.map { Int($0) }) 毫秒")
+    XCTAssertLessThan(times.last ?? 0, 100)
+  }
+
   func testEngineChoice() async {
     let saved = SpeechSettings.engine
     defer { SpeechSettings.engine = saved }

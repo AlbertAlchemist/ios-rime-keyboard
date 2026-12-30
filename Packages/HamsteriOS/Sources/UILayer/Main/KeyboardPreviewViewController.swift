@@ -194,6 +194,9 @@ public final class KeyboardPreviewViewController: UIViewController {
     case "voice-listening", "voice-cancel":
       context.toolPanel = .voice
       context.voiceInput.preview(.listening, text: "明天下午三点", willCancel: name == "voice-cancel")
+    case "voice-opening":
+      context.toolPanel = .voice
+      context.voiceInput.preview(.opening)
     case "voice-revising": context.voiceInput.preview(.recognizing, text: "明天下午三点开会")
     case "voice-waiting", "voice-unheard":
       context.toolPanel = .voice

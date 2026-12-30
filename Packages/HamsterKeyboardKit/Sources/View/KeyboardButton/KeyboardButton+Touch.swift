@@ -96,14 +96,16 @@ public extension KeyboardButton {
   func tryTriggerLongPressAfterDelay() {
     let date = Date.now
     longPressDate = date
-    DispatchQueue.main.asyncAfter(deadline: .now() + longPressDelay) { [weak self] in
+    let talks = item.action == .space && holdSpaceToTalk
+    let times = talks ? keyboardContext.voiceInput.holdTimes(usual: longPressDelay) : (prepare: 0, talk: longPressDelay)
+    DispatchQueue.main.asyncAfter(deadline: .now() + times.talk) { [weak self] in
       guard let self = self else { return }
       guard self.longPressDate == date else { return }
       self.longPressAction()
     }
-    // 打字时点空格不到 0.2 秒；按得更久，多半是要说话，先开麦克风
-    guard item.action == .space, holdSpaceToTalk else { return }
-    DispatchQueue.main.asyncAfter(deadline: .now() + min(0.2, longPressDelay)) { [weak self] in
+    // 还没到算数的时候，先把麦克风打开
+    guard talks else { return }
+    DispatchQueue.main.asyncAfter(deadline: .now() + times.prepare) { [weak self] in
       guard let self = self, self.longPressDate == date else { return }
       self.keyboardContext.voiceInput.prepare()
     }

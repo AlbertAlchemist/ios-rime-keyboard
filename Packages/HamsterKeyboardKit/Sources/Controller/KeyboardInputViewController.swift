@@ -221,6 +221,10 @@ open class KeyboardInputViewController: UIInputViewController, KeyboardControlle
   /// 语音识别的文字上屏
   private func setupVoiceInput() {
     let voice = keyboardContext.voiceInput
+    voice.isQuiet = { [weak self] seconds in
+      guard let self = self else { return true }
+      return self.rimeContext.userInputKey.isEmpty && Date().timeIntervalSince(self.lastInputDate) > seconds
+    }
     if hasFullAccess { voice.attach(to: view) }
     let script = { [weak self] (text: String) -> String in
       guard let self = self, self.rimeContext.isTraditionalMode(self.simplifiedModeKey) else { return text }

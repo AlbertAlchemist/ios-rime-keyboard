@@ -10,8 +10,8 @@ import WebKit
 
 @MainActor
 final class KeyboardMicrophone: NSObject {
-  /// 麦克风已打开
-  var onStart: (() -> Void)?
+  /// 麦克风已打开；从叫它开到开好，系统用了多少毫秒
+  var onStart: ((Int) -> Void)?
   /// 一段 16 kHz 单声道 16 位 PCM
   var onAudio: ((Data) -> Void)?
   /// 没能打开，或中途断了
@@ -27,9 +27,14 @@ final class KeyboardMicrophone: NSObject {
     self.host = host
   }
 
+  /// 先把网页装好，不开麦克风。第一次说话时就不用现等
+  func warmUp() {
+    if webView == nil { load() }
+  }
+
   func start() {
     wantsStart = true
-    if webView == nil { load() }
+    warmUp()
     if isLoaded { run() }
   }
 
@@ -81,7 +86,7 @@ final class KeyboardMicrophone: NSObject {
   fileprivate func receive(_ body: Any) {
     guard let message = body as? [String: Any], let type = message["type"] as? String else { return }
     switch type {
-    case "start": onStart?()
+    case "start": onStart?(message["data"] as? Int ?? 0)
     case "audio":
       if let text = message["data"] as? String, let data = Data(base64Encoded: text) { onAudio?(data) }
     case "fail":
@@ -111,11 +116,12 @@ final class KeyboardMicrophone: NSObject {
   }
   async function start() {
     stop();
-    const mine = turn;
-    alive = Date.now();
+    const mine = turn, began = Date.now();
+    alive = began;
     try {
       if (navigator.audioSession) navigator.audioSession.type = "play-and-record";
-      const opened = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+      // 消回声是打电话用的，每次都要另建一套处理，开得慢；听写不需要
+      const opened = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
       if (mine !== turn) { opened.getTracks().forEach(track => track.stop()); return; }
       stream = opened;
       context = new AudioContext();
@@ -128,7 +134,7 @@ final class KeyboardMicrophone: NSObject {
       node.connect(context.destination);
       stream.getAudioTracks()[0].onended = () => { stop(); post("fail", "ended"); };
       watch = setInterval(() => { if (Date.now() - alive > 4000) stop(); }, 1000);
-      post("start");
+      post("start", Date.now() - began);
     } catch (error) {
       if (mine === turn) { stop(); post("fail", error.name || String(error)); }
     }

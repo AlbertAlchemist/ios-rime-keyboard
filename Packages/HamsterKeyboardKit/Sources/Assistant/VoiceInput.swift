@@ -76,6 +76,11 @@ public final class VoiceInput: ObservableObject {
   private var voicedBytes = 0
   private var loudest: CGFloat = 0
   private var released = Date()
+  /// 看到图标以后，又等了多久麦克风才开好
+  private var asked = Date()
+  private var openingTime: TimeInterval = 0
+  /// 其中系统开麦克风用的
+  private var systemTime: TimeInterval = 0
 
   /// 声音是一小段一小段送来的，松手后多录这么久（秒），最后一个字才完整
   var tail = 0.15
@@ -88,14 +93,34 @@ public final class VoiceInput: ObservableObject {
   private var isPrepared = false
   private var early = Data()
 
-  /// 提前把网页备好，按下空格时能更快开始录音
+  /// 这么多秒没打字了
+  var isQuiet: (TimeInterval) -> Bool = { _ in true }
+
+  /// 按住空格多久先开麦、多久算要说话。停下来以后才按的，多半就是要说话；正在打字时等久一点，免得打空格也开麦
+  func holdTimes(usual: TimeInterval) -> (prepare: TimeInterval, talk: TimeInterval) {
+    isQuiet(1) ? (min(0.1, usual), min(0.3, usual)) : (min(0.2, usual), usual)
+  }
+
+  /// 接上键盘。用过语音的人，趁不打字时把录音的网页备好（装的时候会卡住界面一小会儿），按住空格时能更快开始；没用过的不占内存
   func attach(to view: UIView) {
     guard microphone == nil else { return }
     let microphone = KeyboardMicrophone(host: view)
-    microphone.onStart = { [weak self] in self?.opened() }
+    microphone.onStart = { [weak self] in
+      self?.systemTime = Double($0) / 1000
+      self?.opened()
+    }
     microphone.onAudio = { [weak self] in self?.append($0) }
     microphone.onFail = { [weak self] in self?.failed($0) }
     self.microphone = microphone
+    guard !AssistantSettings.speechTiming.isEmpty else { return }
+    Task { [weak self, weak microphone] in
+      repeat {
+        try? await Task.sleep(nanoseconds: 1_500_000_000)
+      } while self?.isQuiet(2) == false
+      // 键盘已经收起的不装
+      guard let microphone = microphone, self?.microphone === microphone else { return }
+      microphone.warmUp()
+    }
   }
 
   /// 键盘没开「允许完全访问」时，系统不让录音和联网，也读不到 Key
@@ -125,6 +150,7 @@ public final class VoiceInput: ObservableObject {
     finishWhenOpened = false
     resetAudio()
     liveProblem = nil
+    asked = Date()
     state = .opening
     if let recognizer = recognizer { listen(with: recognizer) }
     if recognizer == nil || (finishesInCloud() && hasKey()) { AssistantClient().warmUp() }
@@ -259,6 +285,7 @@ public final class VoiceInput: ObservableObject {
       microphone?.stop()
       return
     }
+    openingTime = Date().timeIntervalSince(asked)
     state = .listening
     onReady?()
     onReady = nil
@@ -461,7 +488,7 @@ public final class VoiceInput: ObservableObject {
 
   private func note(_ source: String?) {
     let engine = source ?? liveProblem.map { "硅基流动，苹果本地没用上：\($0)" } ?? (live == nil ? SpeechEngine.siliconflow : .apple).title
-    AssistantSettings.speechTiming = String(format: "说了 %.1f 秒，松手后等了 %.1f 秒", Double(audio.count) / Double(Self.bytesPerSecond), Date().timeIntervalSince(released)) + "（\(engine)）"
+    AssistantSettings.speechTiming = String(format: "开麦等了 %.2f 秒（系统用了 %.2f 秒），说了 %.1f 秒，松手后等了 %.1f 秒", openingTime, systemTime, Double(audio.count) / Double(Self.bytesPerSecond), Date().timeIntervalSince(released)) + "（\(engine)）"
   }
 
   /// 预览界面用：直接摆出某个状态
