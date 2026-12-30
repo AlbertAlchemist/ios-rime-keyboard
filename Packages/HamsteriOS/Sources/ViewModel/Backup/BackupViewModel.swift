@@ -16,7 +16,8 @@ public class BackupViewModel {
   // MARK: - properties
 
   lazy var settingItem = SettingItemModel(
-    text: "软件备份",
+    text: "立即备份",
+    type: .button,
     buttonAction: { [unowned self] in
       await backup()
     },
@@ -47,7 +48,7 @@ public class BackupViewModel {
 
   /// 备份应用
   func backup() async {
-    await ProgressHUD.animate("软件备份中，请等待……", interaction: false)
+    await ProgressHUD.animate("备份中……", interaction: false)
     do {
       try makeBackup()
       loadBackupFiles()
@@ -60,7 +61,7 @@ public class BackupViewModel {
 
   /// 应用恢复
   func restore(fileInfo: FileInfo) async {
-    await ProgressHUD.animate("恢复中，请等待……", interaction: false)
+    await ProgressHUD.animate("恢复中……", interaction: false)
     let selectRestoreFileURL = fileInfo.url
     do {
       // 解压zip
@@ -82,7 +83,7 @@ public class BackupViewModel {
       try FileManager.copyDirectory(override: true, src: FileManager.tempSharedSupportDirectory, dst: FileManager.sandboxSharedSupportDirectory)
       try FileManager.copyDirectory(override: true, src: FileManager.tempUserDataDirectory, dst: FileManager.sandboxUserDataDirectory)
 
-      await ProgressHUD.success("恢复成功, 请重新部署。", delay: 1.5)
+      await ProgressHUD.success("恢复好了，请重新部署", delay: 1.5)
     } catch {
       Logger.statistics.error("App restore error: \(error.localizedDescription)")
       await ProgressHUD.failed("恢复失败")

@@ -141,16 +141,15 @@ struct LanguageModelView: View {
   private var appleProblem: String? { AppleIntelligence.problem }
 
   var body: some View {
-    Form {
+    List {
       Section {
         Toggle("Apple 智能校准", isOn: $usesApple)
           .onChange(of: usesApple) { AssistantSettings.usesAppleJudge = $0 }
-        if let problem = appleProblem { Text(problem).font(.footnote).foregroundColor(.orange) }
         if usesApple, !AssistantSettings.appleJudgeNote.isEmpty {
           Text("最近一次：\(AssistantSettings.appleJudgeNote)").font(.footnote).foregroundColor(.secondary)
         }
       } footer: {
-        Text("打字停顿时，用手机自带的 Apple 智能模型看一眼前文，在同音的写法里挑合适的，挑中的带一个小星星。整句、他她它，还有够常用的词，直接排第一。没把握的不动首选，跟在你选过的词后面，留在第一行。\n\n全在手机上完成，不联网。打字不会等它，继续打就作废。手动固定的顺序始终在它前面。它偶尔也会挑错。键盘的「更多」里也有这个开关。")
+        if let problem = appleProblem { Text(problem).foregroundColor(.orange) }
       }
       Section {
         Toggle("万象语言模型", isOn: Binding(get: { model.isOn }, set: { on in
@@ -170,19 +169,17 @@ struct LanguageModelView: View {
         }
         if !model.problem.isEmpty { Text(model.problem).font(.footnote).foregroundColor(.red) }
       } footer: {
-        Text("打整句拼音时选字更准。试过 120 句日常句子，首选完全正确的从 101 句增加到 111 句，也有个别句子变差。\n\n第一次打开要下载 366 MB。关掉就换回原来的模型，词库、打字记录和其他设置都不动。换了输入方案后，要关掉再开一次。")
+        if model.isOn { Text("换了输入方案后，关掉再开一次。") }
       }
       if model.isDownloaded, !model.isOn {
         Section {
           Button("删除下载的模型", role: .destructive) { asksToDelete = true }.disabled(model.isBusy)
-        } footer: {
-          Text("腾出 366 MB。留着的话，再次打开不用重新下载。")
         }
       }
       Section {
-        Link("万象语言模型的主页", destination: URL(string: "https://github.com/amzxyz/RIME-LMDG")!)
+        Link("万象模型主页", destination: URL(string: "https://github.com/amzxyz/RIME-LMDG")!)
       } footer: {
-        Text("作者 amzxyz，按 CC BY 4.0 许可使用，没有改动。")
+        Text("作者 amzxyz，CC BY 4.0，未改动。")
       }
     }
     .onAppear { usesApple = AssistantSettings.usesAppleJudge; if !model.isBusy { model.refresh() } }
@@ -195,6 +192,8 @@ struct LanguageModelView: View {
     .alert("删除下载的模型？", isPresented: $asksToDelete) {
       Button("删除", role: .destructive) { Task { await model.delete() } }
       Button("取消", role: .cancel) {}
+    } message: {
+      Text("腾出 366 MB，再用要重新下载。")
     }
   }
 }

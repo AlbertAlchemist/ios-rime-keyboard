@@ -20,7 +20,7 @@ public class SymbolSettingsViewController: NibLessViewController {
 
 public extension SymbolSettingsViewController {
   override func loadView() {
-    title = "符号设置"
+    title = "符号"
     view = SymbolSettingsRootView(keyboardSettingsViewModel: keyboardSettingsViewModel)
   }
 }

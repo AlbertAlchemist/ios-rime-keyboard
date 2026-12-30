@@ -1,7 +1,7 @@
 //
 //  MCPViewController.swift
 //
-//  MCP 的设置页：开关、地址和令牌。
+//  MCP 的设置页：开关，把它加进各个 AI 工具的写法，权限和令牌。
 //
 
 import HamsterFileServer
@@ -35,79 +35,189 @@ struct MCPView: View {
   @State private var isEnabled = AssistantSettings.mcpEnabled
   @State private var allowsPersonalData = AssistantSettings.mcpAllowsPersonalData
   @State private var addresses = MCPServer.addresses()
-  @State private var copied = ""
+  @State private var address = ""
   @State private var asksRenew = false
   @Environment(\.scenePhase) private var scenePhase
 
+  private var url: String { "http://\(address):\(MCPService.port)/mcp" }
+
   var body: some View {
-    Form {
+    List {
       Section {
-        Toggle("MCP 服务", isOn: $isEnabled)
+        Toggle("MCP", isOn: $isEnabled)
           .onChange(of: isEnabled) {
             AssistantSettings.mcpEnabled = $0
-            addresses = MCPServer.addresses()
+            findAddresses()
             service.refresh()
           }
+        if isEnabled { addressRow }
         if let problem = service.problem { Text("没能打开：\(problem)").foregroundColor(.red) }
       } footer: {
-        Text("打开后，电脑上的 AI 可以直接改这个输入法：词库、方案、布局、外观和各项设置，还能部署和试打。App 要开在前台才连得上，切走或锁屏就断开。")
+        if isEnabled { Text("连接时要让本 App 开在前台。") }
       }
 
       if isEnabled {
-        Section {
-          ForEach(addresses, id: \.self) { address in
-            copyRow("http://\(address):\(MCPService.port)/mcp", value: "http://\(address):\(MCPService.port)/mcp")
+        if !address.isEmpty {
+          Section {
+            ForEach(MCPClient.allCases) { client in
+              NavigationLink(client.title) { MCPClientView(client: client, url: url) }
+            }
+          } header: {
+            Text("连接到")
+          } footer: {
+            Text("令牌等同密码。连接不加密，不要在公共 Wi‑Fi 上用。")
           }
-          if addresses.isEmpty { Text("没有连上网络").foregroundColor(.secondary) }
-          copyRow("复制令牌", value: AssistantSettings.mcpToken)
-          if let address = addresses.first {
-            copyRow("复制 Claude Code 的添加命令", value: "claude mcp add --transport http yang http://\(address):\(MCPService.port)/mcp --header \"Authorization: Bearer \(AssistantSettings.mcpToken)\"")
-          }
-        } header: {
-          Text("连接")
-        } footer: {
-          Text("点一下复制。手机和电脑要在同一个网络里，或都连着 Tailscale。令牌相当于密码，不要发给别人。连接没有加密，公共 Wi-Fi 上请走 Tailscale。")
         }
 
         Section {
           Toggle("打字记录和剪贴板", isOn: $allowsPersonalData)
             .onChange(of: allowsPersonalData) { AssistantSettings.mcpAllowsPersonalData = $0 }
         } footer: {
-          Text("允许读写用户词库、打字习惯和剪贴板历史。里面可能有你打过的私人内容，需要时再开。")
-        }
-
-        Section {
-          Button("换一个令牌", role: .destructive) { asksRenew = true }
-        } footer: {
-          Text("换了以后，之前连过的电脑要重新添加。")
-        }
-
-        if !service.calls.isEmpty {
-          Section("最近的操作") {
-            ForEach(Array(service.calls.enumerated()), id: \.offset) { Text($0.element).font(.footnote.monospaced()) }
-          }
+          Text("打开后，连上的电脑能读到你打过和复制过的内容。")
         }
       }
+
+      Section {
+        if isEnabled { NavigationLink("最近的操作") { MCPCallsView(service: service) } }
+        PageRow(title: "联网调试", page: .liveStyle)
+      }
+
+      if isEnabled {
+        Section { Button("换一个令牌", role: .destructive) { asksRenew = true } }
+      }
     }
-    .onChange(of: scenePhase) { _ in addresses = MCPServer.addresses() }
+    .onAppear(perform: findAddresses)
+    .onChange(of: scenePhase) { _ in findAddresses() }
     .confirmationDialog("换掉令牌？", isPresented: $asksRenew, titleVisibility: .visible) {
-      Button("换掉", role: .destructive) {
-        AssistantSettings.renewMCPToken()
-        copied = ""
+      Button("换掉", role: .destructive) { AssistantSettings.renewMCPToken() }
+    } message: {
+      Text("所有已连接的电脑都要重新设置。")
+    }
+  }
+
+  @ViewBuilder private var addressRow: some View {
+    if addresses.count > 1 {
+      Picker("地址", selection: $address) { ForEach(addresses, id: \.self) { Text($0).tag($0) } }.pickerStyle(.menu)
+    } else {
+      HStack {
+        Text("地址")
+        Spacer()
+        Text(address.isEmpty ? "未连接 Wi‑Fi" : address).foregroundColor(.secondary)
       }
     }
   }
 
-  private func copyRow(_ title: String, value: String) -> some View {
-    Button {
-      UIPasteboard.general.setItems([["public.utf8-plain-text": value]], options: [.localOnly: false, .expirationDate: Date().addingTimeInterval(300)])
-      copied = title
-    } label: {
-      HStack {
-        Text(title).font(title.hasPrefix("http") ? .callout.monospaced() : .body)
-        Spacer()
-        Image(systemName: copied == title ? "checkmark" : "doc.on.doc").foregroundColor(.secondary)
+  private func findAddresses() {
+    addresses = MCPServer.addresses()
+    if !addresses.contains(address) { address = addresses.first ?? "" }
+  }
+}
+
+/// 能连进来的 AI 工具，各有各的写法
+enum MCPClient: String, CaseIterable, Identifiable {
+  case claude, codex, antigravity, cursor, vscode, other
+
+  var id: String { rawValue }
+
+  var title: String {
+    switch self {
+    case .claude: return "Claude Code"
+    case .codex: return "Codex"
+    case .antigravity: return "Antigravity"
+    case .cursor: return "Cursor"
+    case .vscode: return "VS Code"
+    case .other: return "其他"
+    }
+  }
+
+  /// 一段可以直接粘贴的内容
+  struct Snippet: Identifiable {
+    /// 粘到哪里
+    var place: String
+    var text: String
+    var note = ""
+    var id: String { place }
+  }
+
+  func snippets(url: String, token: String) -> [Snippet] {
+    let header = "Authorization: Bearer \(token)", only = "已有内容时，只加入 yang 这一项。"
+    switch self {
+    case .claude:
+      return [Snippet(place: "终端", text: "claude mcp add --transport http --scope user yang \(url) --header \"\(header)\"")]
+    case .codex:
+      return [Snippet(place: "~/.codex/config.toml", text: "[mcp_servers.yang]\nurl = \"\(url)\"\nhttp_headers = { Authorization = \"Bearer \(token)\" }", note: "加在文件最后。")]
+    case .antigravity:
+      return [
+        Snippet(place: "终端", text: "agy mcp add --header \"\(header)\" yang \(url)"),
+        Snippet(place: "~/.gemini/config/mcp_config.json", text: json("mcpServers", ["\"serverUrl\": \"\(url)\""], token), note: only),
+      ]
+    case .cursor:
+      return [Snippet(place: "~/.cursor/mcp.json", text: json("mcpServers", ["\"url\": \"\(url)\""], token), note: only)]
+    case .vscode:
+      return [Snippet(place: "MCP: Open User Configuration", text: json("servers", ["\"type\": \"http\"", "\"url\": \"\(url)\""], token), note: only)]
+    case .other:
+      return [Snippet(place: "地址", text: url), Snippet(place: "令牌", text: token), Snippet(place: "请求头", text: header)]
+    }
+  }
+
+  private func json(_ root: String, _ lines: [String], _ token: String) -> String {
+    let body = (lines + ["\"headers\": { \"Authorization\": \"Bearer \(token)\" }"]).map { "      " + $0 }.joined(separator: ",\n")
+    return "{\n  \"\(root)\": {\n    \"yang\": {\n\(body)\n    }\n  }\n}"
+  }
+}
+
+private struct MCPClientView: View {
+  let client: MCPClient
+  let url: String
+  @State private var copied = ""
+
+  var body: some View {
+    // 画面上不显示令牌，复制出去的是完整的
+    let hidden = client.snippets(url: url, token: "••••••••"), whole = client.snippets(url: url, token: AssistantSettings.mcpToken)
+    List {
+      ForEach(hidden.indices, id: \.self) { index in
+        let shown = hidden[index], full = whole[index]
+        Section {
+          Button { copy(full) } label: {
+            HStack(alignment: .top) {
+              Text(shown.text).font(.footnote.monospaced()).foregroundColor(.primary).multilineTextAlignment(.leading)
+              Spacer()
+              Image(systemName: copied == full.id ? "checkmark" : "doc.on.doc")
+            }
+            .contentShape(Rectangle())
+          }
+          .accessibilityLabel("复制\(shown.place)")
+        } header: {
+          Text(shown.place).textCase(nil)
+        } footer: {
+          if !shown.note.isEmpty { Text(shown.note) }
+        }
       }
     }
+    .navigationTitle(client.title)
+    .navigationBarTitleDisplayMode(.inline)
+  }
+
+  private func copy(_ snippet: MCPClient.Snippet) {
+    // 里面有令牌，五分钟后从剪贴板消失
+    UIPasteboard.general.setItems([["public.utf8-plain-text": snippet.text]], options: [.localOnly: false, .expirationDate: Date().addingTimeInterval(300)])
+    copied = snippet.id
+    Task { @MainActor in
+      try? await Task.sleep(nanoseconds: 1_000_000_000)
+      if copied == snippet.id { copied = "" }
+    }
+  }
+}
+
+private struct MCPCallsView: View {
+  @ObservedObject var service: MCPService
+
+  var body: some View {
+    List {
+      if service.calls.isEmpty { Text("还没有").foregroundColor(.secondary) }
+      ForEach(Array(service.calls.enumerated()), id: \.offset) { Text($0.element).font(.footnote.monospaced()) }
+    }
+    .navigationTitle("最近的操作")
+    .navigationBarTitleDisplayMode(.inline)
   }
 }

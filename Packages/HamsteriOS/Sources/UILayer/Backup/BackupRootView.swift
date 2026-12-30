@@ -60,21 +60,20 @@ extension BackupRootView: UITableViewDelegate {
     let fileInfo = backupViewModel.backupFiles[indexPath.row]
     backupViewModel.selectFile = fileInfo
 
-    let deleteAction = UIContextualAction(style: .destructive, title: "删除") { [unowned self] _, _, _ in
+    let deleteAction = UIContextualAction(style: .destructive, title: "删除") { [unowned self] _, _, completion in
       backupViewModel.backupSwipeAction = .delete
+      completion(false)
     }
-    deleteAction.backgroundColor = .systemRed
 
     let restoreAction = UIContextualAction(style: .normal, title: "恢复") { [unowned self] _, _, completion in
-      Task {
-        await backupViewModel.restore(fileInfo: fileInfo)
-        completion(true)
-      }
+      backupViewModel.backupSwipeAction = .restore
+      completion(false)
     }
-    restoreAction.backgroundColor = .systemYellow
+    restoreAction.backgroundColor = .systemOrange
 
-    let editAction = UIContextualAction(style: .normal, title: "修改名称") { [unowned self] _, _, _ in
+    let editAction = UIContextualAction(style: .normal, title: "改名") { [unowned self] _, _, completion in
       backupViewModel.backupSwipeAction = .rename
+      completion(false)
     }
     editAction.backgroundColor = .systemBlue
     return UISwipeActionsConfiguration(actions: [editAction, restoreAction, deleteAction])
@@ -110,15 +109,8 @@ extension BackupRootView: UITableViewDataSource {
 
   func tableView(_ tableView: UITableView, titleForFooterInSection section: Int) -> String? {
     if section == 0 {
-      return Self.backupRemark
+      return "不包含皮肤、字体、翻译与语音等设置，以及上次重新部署后新记住的词。"
     }
     return nil
   }
-}
-
-extension BackupRootView {
-  static let backupRemark = """
-  1. 向左划动操作文件；
-  2. 软件恢复后,请手动执行“重新部署”；
-  """
 }

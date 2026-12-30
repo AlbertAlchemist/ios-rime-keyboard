@@ -86,7 +86,7 @@ class InputSchemaViewController: NibLessViewController {
 
 extension InputSchemaViewController {
   override func loadView() {
-    title = "输入方案设置"
+    title = "输入方案"
     view = InputSchemaRootView(inputSchemaViewModel: inputSchemaViewModel)
   }
 

@@ -15,17 +15,9 @@ public enum SpeechEngine: String, CaseIterable {
 
   public var title: String {
     switch self {
-    case .both: return "苹果＋硅基"
+    case .both: return "苹果＋硅基流动"
     case .apple: return "苹果本地"
     case .siliconflow: return "硅基流动"
-    }
-  }
-
-  public var note: String {
-    switch self {
-    case .both: return "说话时苹果实时出字，松手后录音发到硅基流动，换成更准的结果。没网、没 Key 或等太久，就留下苹果的。"
-    case .apple: return "在手机上识别，说着就出字。免费，不联网，不用 Key，需要 iOS 26。用不了时自动改用硅基流动。"
-    case .siliconflow: return "录音发到你填的服务商识别，需要 Key 和网络。用哪个模型在下面选。"
     }
   }
 }

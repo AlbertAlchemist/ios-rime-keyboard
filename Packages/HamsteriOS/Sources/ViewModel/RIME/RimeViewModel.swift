@@ -64,11 +64,11 @@ public class RimeViewModel {
   lazy var settings: [SettingSectionModel] = [
     .init(
       title: "简繁切换",
-      footer: "配置文件中`switches`简繁转换选项的配置名称，默认值为内置万象方案中的选项配置（s2t）；若使用雾凇拼音等方案可改为 traditionalization。",
+      footer: "方案里简繁开关的名称：万象是 s2t，雾凇是 traditionalization。",
       items: [
         .init(
-          icon: UIImage(systemName: "square.and.pencil"),
-          placeholder: "简繁切换键值",
+          text: "开关名称",
+          placeholder: "s2t",
           type: .textField,
           textValue: { [unowned self] in keyValueOfSwitchSimplifiedAndTraditional },
           textHandled: { [unowned self] in
@@ -78,10 +78,10 @@ public class RimeViewModel {
       ]
     ),
     .init(
-      footer: "如果您未使用自造词功能，请保持保持默认开启状态。",
+      footer: "打开后，每次重新部署都会清掉键盘新记住的词。",
       items: [
         .init(
-          text: "部署时覆盖键盘词库文件",
+          text: "部署时覆盖键盘词库",
           type: .toggle,
           toggleValue: { [unowned self] in overrideDictFiles },
           toggleHandled: { [unowned self] in
@@ -93,7 +93,7 @@ public class RimeViewModel {
     .init(
       items: [
         .init(
-          text: "RIME 日志",
+          text: "日志",
           accessoryType: .disclosureIndicator,
           type: .navigation,
           navigationAction: { [unowned self] in
@@ -115,20 +115,8 @@ public class RimeViewModel {
           },
           favoriteButton: .rimeDeploy
         ),
-      ]
-    ),
-    .init(
-      footer: """
-      注意：
-      1. RIME同步自定义参数，需要手工添加至Rime目录下的`installation.yaml`文件中(如果没有，需要则自行创建)；
-      2. 同步配置示例：(点击可复制)
-      ```
-      \(Self.rimeSyncConfigSample)
-      ```
-      """,
-      items: [
         .init(
-          text: "RIME同步",
+          text: "同步",
           type: .button,
           buttonAction: { [unowned self] in
             Task {
@@ -141,7 +129,7 @@ public class RimeViewModel {
     ),
     .init(items: [
       .init(
-        text: "RIME重置",
+        text: "重置 RIME",
         textTintColor: .systemRed,
         type: .button,
         buttonAction: { [unowned self] in
@@ -222,14 +210,14 @@ public extension RimeViewModel {
     try? fileHandle.close()
 
     if !errorLines.isEmpty {
-      await ProgressHUD.banner("RIME日志存在异常", "请检查 \(fileURL.lastPathComponent)，第 \(errorLines.joined(separator: ",")) 行。", delay: 5)
+      await ProgressHUD.banner("部署日志里有错误", "请看 \(fileURL.lastPathComponent)，第 \(errorLines.joined(separator: ",")) 行。", delay: 5)
     }
   }
 
   /// RIME 部署
   func rimeDeploy() async {
     let (fileHandle, filePath) = rimeLogger()
-    await ProgressHUD.animate("RIME部署中, 请稍候……", AnimationType.circleRotateChase, interaction: false)
+    await ProgressHUD.animate("部署中……", AnimationType.circleRotateChase, interaction: false)
     var hamsterConfiguration = HamsterAppDependencyContainer.shared.configuration
     do {
       try rimeContext.deployment(configuration: &hamsterConfiguration)
@@ -248,7 +236,7 @@ public extension RimeViewModel {
   func rimeSync() async {
     let (fileHandle, filePath) = rimeLogger()
     do {
-      await ProgressHUD.animate("RIME同步中, 请稍候……", interaction: false)
+      await ProgressHUD.animate("同步中……", interaction: false)
 
       let hamsterConfiguration = HamsterAppDependencyContainer.shared.configuration
 
@@ -275,14 +263,14 @@ public extension RimeViewModel {
       await ProgressHUD.success("同步成功", interaction: false, delay: 1.5)
     } catch {
       Logger.statistics.error("rime sync error: \(error)")
-      await ProgressHUD.failed("同步失败:\(error.localizedDescription)", interaction: false, delay: 3)
+      await ProgressHUD.failed("同步失败：\(error.localizedDescription)", interaction: false, delay: 3)
     }
     closeRimeLogger(fileHandle)
   }
 
   /// Rime重置
   func rimeRest() async {
-    await ProgressHUD.animate("RIME重置中, 请稍候……", interaction: false)
+    await ProgressHUD.animate("重置中……", interaction: false)
     do {
       try rimeContext.restRime()
 
@@ -329,14 +317,4 @@ public extension RimeViewModel {
       await ProgressHUD.failed("重置失败", interaction: false, delay: 3)
     }
   }
-}
-
-public extension RimeViewModel {
-  static let rimeSyncConfigSample = """
-  # id可以自定义，但不能其他终端定义的ID重复
-  installation_id: "hamster"
-  # 仓的iOS中iCloud前缀路径固定为：/private/var/mobile/Library/Mobile Documents/iCloud~dev~fuxiao~app~hamsterapp/Documents
-  # iOS中的路径与MacOS及Windows的iCloud路径是不同的
-  sync_dir: "/private/var/mobile/Library/Mobile Documents/iCloud~dev~fuxiao~app~hamsterapp/Documents/sync"
-  """
 }

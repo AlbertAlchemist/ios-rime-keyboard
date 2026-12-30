@@ -8,10 +8,16 @@
 #if DEBUG
 import HamsterKeyboardKit
 import HamsterKit
+import SwiftUI
 import UIKit
 
 public final class KeyboardPreviewViewController: UIViewController {
-  private static let pages = ["assistant", "toolbar", "debug", "correction", "mcp", "language", "language-on", "language-off", "font", "skin", "skin-editor"]
+  private static let pages: [String: () -> UIViewController] = [
+    "assistant": { AssistantSettingsViewController() }, "toolbar": { ToolbarItemsViewController() }, "debug": { LiveStyleViewController() }, "correction": { KeyCorrectionViewController() },
+    "mcp": { MCPViewController() }, "language": { LanguageModelViewController() }, "language-on": { LanguageModelViewController() }, "language-off": { LanguageModelViewController() },
+    "font": { FontViewController() }, "skin": { SkinViewController() }, "skin-editor": { SkinEditorViewController(id: SkinStore.current ?? "") }, "colors": { ColorSchemeViewController() }, "update": { AutoUpdateViewController() },
+    "provider": { UIHostingController(rootView: ProviderView(engine: .siliconflow)) },
+  ]
   private let name: String
   private let textView = UITextView()
   private lazy var keyboard = PreviewKeyboard(textView: textView)
@@ -32,7 +38,7 @@ public final class KeyboardPreviewViewController: UIViewController {
     super.init(nibName: nil, bundle: nil)
   }
 
-  /// 启动参数 -skin 名字、-font 编号。样本皮肤「晚霞」当场画一张背景
+  /// 启动参数 -skin 名字、-font 编号、-mode light|dark。样本皮肤「晚霞」当场画一张背景
   private static func prepareAppearance() {
     let options = UserDefaults.standard
     if options.string(forKey: "skin") == "晚霞" {
@@ -48,6 +54,7 @@ public final class KeyboardPreviewViewController: UIViewController {
     }
     SkinStore.current = options.string(forKey: "skin")
     KeyboardFonts.selected = options.string(forKey: "font")
+    AppearanceMode.current = options.string(forKey: "mode").flatMap(AppearanceMode.init) ?? .automatic
     KeyFont.shared.start()
     // 没下载的字体就像点了它一样去下载
     if let font = options.string(forKey: "font") { KeyFont.shared.choose(font) }
@@ -59,8 +66,8 @@ public final class KeyboardPreviewViewController: UIViewController {
   override public func viewDidLoad() {
     super.viewDidLoad()
     view.backgroundColor = .systemBackground
-    if Self.pages.contains(name) {
-      let page = UINavigationController(rootViewController: name == "font" ? FontViewController() : name == "skin" ? SkinViewController() : name == "skin-editor" ? SkinEditorViewController(id: SkinStore.current ?? "") : name == "toolbar" ? ToolbarItemsViewController() : name == "debug" ? LiveStyleViewController() : name == "correction" ? KeyCorrectionViewController() : name == "mcp" ? MCPViewController() : name.hasPrefix("language") ? LanguageModelViewController() : AssistantSettingsViewController())
+    if let make = Self.pages[name] {
+      let page = UINavigationController(rootViewController: make())
       addChild(page)
       page.view.frame = view.bounds
       view.addSubview(page.view)
@@ -109,7 +116,7 @@ public final class KeyboardPreviewViewController: UIViewController {
 
   override public func viewDidAppear(_ animated: Bool) {
     super.viewDidAppear(animated)
-    guard !Self.pages.contains(name) else { return }
+    guard Self.pages[name] == nil else { return }
     textView.becomeFirstResponder()
     DispatchQueue.main.asyncAfter(deadline: .now() + 4) { [weak self] in self?.act() }
   }

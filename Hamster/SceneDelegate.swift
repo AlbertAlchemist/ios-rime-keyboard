@@ -34,6 +34,13 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate, UISceneDelegate {
       MCPService.shared.refresh()
     }
 
+    #if DEBUG
+    // 启动参数 -page 名字：直接打开一页，给云端自动截图用
+    if let page = UserDefaults.standard.string(forKey: "page").flatMap(SettingsSubView.init) {
+      DispatchQueue.main.asyncAfter(deadline: .now() + 1) { HamsterAppDependencyContainer.shared.mainViewModel.navigation(page) }
+    }
+    #endif
+
     /// 外部导入 zip 文件
     if let url = connectionOptions.urlContexts.first?.url {
       if url.pathExtension.lowercased() == "zip" {

@@ -22,6 +22,8 @@ public class PullDownMenuCell: NibLessTableViewCell {
 
   lazy var titleLabel: UILabel = {
     let label = UILabel(frame: .zero)
+    label.font = .preferredFont(forTextStyle: .body)
+    label.adjustsFontForContentSizeCategory = true
     label.translatesAutoresizingMaskIntoConstraints = false
     label.setContentHuggingPriority(.defaultHigh, for: .horizontal)
     label.setContentCompressionResistancePriority(.defaultHigh, for: .horizontal)
@@ -29,16 +31,23 @@ public class PullDownMenuCell: NibLessTableViewCell {
   }()
 
   lazy var valueButton: UIButton = {
-    let valueButton = UIButton(type: .custom)
-    valueButton.setTitleColor(.secondaryLabel, for: .normal)
+    var configuration = UIButton.Configuration.plain()
+    configuration.baseForegroundColor = .secondaryLabel
+    configuration.image = UIImage(systemName: "chevron.up.chevron.down")
+    configuration.imagePlacement = .trailing
+    configuration.imagePadding = 4
+    configuration.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(textStyle: .footnote)
+    configuration.contentInsets = NSDirectionalEdgeInsets(top: 0, leading: 8, bottom: 0, trailing: 0)
+    configuration.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { incoming in
+      var outgoing = incoming
+      outgoing.font = UIFont.preferredFont(forTextStyle: .body)
+      return outgoing
+    }
+
+    let valueButton = UIButton(configuration: configuration)
     valueButton.contentHorizontalAlignment = .trailing
+    valueButton.showsMenuAsPrimaryAction = true
     valueButton.translatesAutoresizingMaskIntoConstraints = false
-    valueButton.tintColor = .secondaryLabel
-
-    valueButton.configuration = UIButton.Configuration.plain()
-    valueButton.configuration?.image = UIImage(systemName: "chevron.down")
-    valueButton.configuration?.imagePlacement = .trailing
-
     valueButton.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
 
     return valueButton
@@ -53,32 +62,33 @@ public class PullDownMenuCell: NibLessTableViewCell {
   func setupContentView() {
     contentView.addSubview(titleLabel)
     contentView.addSubview(valueButton)
+    keepStandardRowHeight()
 
+    let margins = contentView.layoutMarginsGuide
     NSLayoutConstraint.activate([
-      titleLabel.topAnchor.constraint(equalToSystemSpacingBelow: contentView.topAnchor, multiplier: 1),
-      contentView.bottomAnchor.constraint(equalToSystemSpacingBelow: titleLabel.bottomAnchor, multiplier: 1),
-      titleLabel.leadingAnchor.constraint(equalToSystemSpacingAfter: contentView.leadingAnchor, multiplier: 2),
+      titleLabel.topAnchor.constraint(equalTo: margins.topAnchor),
+      titleLabel.bottomAnchor.constraint(equalTo: margins.bottomAnchor),
+      titleLabel.leadingAnchor.constraint(equalTo: margins.leadingAnchor),
 
-      valueButton.topAnchor.constraint(equalToSystemSpacingBelow: contentView.topAnchor, multiplier: 1),
-      contentView.bottomAnchor.constraint(equalToSystemSpacingBelow: valueButton.bottomAnchor, multiplier: 1),
+      valueButton.topAnchor.constraint(equalTo: contentView.topAnchor),
+      valueButton.bottomAnchor.constraint(equalTo: contentView.bottomAnchor),
       valueButton.leadingAnchor.constraint(equalTo: titleLabel.trailingAnchor),
-      contentView.trailingAnchor.constraint(equalToSystemSpacingAfter: valueButton.trailingAnchor, multiplier: 1),
-
+      valueButton.trailingAnchor.constraint(equalTo: margins.trailingAnchor),
     ])
   }
 
   func updateWithSettingItem(_ item: SettingItemModel) {
-    guard settingItem != item else { return }
     self.settingItem = item
     setNeedsUpdateConfiguration()
   }
 
   override public func updateConfiguration(using state: UICellConfigurationState) {
+    super.updateConfiguration(using: state)
+
     titleLabel.text = state.settingItemModel?.text
-    valueButton.setTitle(state.settingItemModel?.textValue?(), for: .normal)
+    valueButton.configuration?.title = state.settingItemModel?.textValue?()
     if let actions = state.settingItemModel?.pullDownMenuActionsBuilder?() {
       valueButton.menu = UIMenu(title: "", children: actions)
-      valueButton.showsMenuAsPrimaryAction = true
     }
   }
 }

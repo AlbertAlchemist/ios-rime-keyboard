@@ -15,6 +15,9 @@ public class MainViewModel: ObservableObject {
     subViewSubject.eraseToAnyPublisher()
   }
 
+  /// 在现在这一页上面打开，返回时回到这一页
+  let pushSubject = PassthroughSubject<SettingsSubView, Never>()
+
   public let shortcutItemTypeSubject = PassthroughSubject<ShortcutItemType, Never>()
   public var shortcutItemTypePublished: AnyPublisher<ShortcutItemType, Never> {
     shortcutItemTypeSubject.eraseToAnyPublisher()

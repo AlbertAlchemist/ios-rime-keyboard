@@ -16,31 +16,42 @@ struct TranslateSection: View {
 
   var body: some View {
     Section {
-      Picker("翻译用", selection: $engine) {
-        ForEach(TranslateEngine.allCases) { Text($0.title).tag($0) }
-      }
-      .pickerStyle(.menu)
-      .onChange(of: engine) { AssistantSettings.translateEngine = $0 }
+      Picker("服务", selection: $engine) { ForEach(TranslateEngine.allCases) { Text($0 == .local ? "苹果本地" : $0.title).tag($0) } }
+        .pickerStyle(.menu)
+        .onChange(of: engine) { AssistantSettings.translateEngine = $0 }
       if engine == .local {
         #if compiler(>=6.3)
         if #available(iOS 26.0, *) {
-          LanguagePackRow(title: "中文和英文", other: .english)
-          LanguagePackRow(title: "中文和日文", other: .japanese)
+          LanguagePackRow(title: "中英语言包", other: .english)
+          LanguagePackRow(title: "中日语言包", other: .japanese)
         }
         #endif
-        if !LocalTranslator.isSupported { Text("本地翻译要 iOS 26 以上").foregroundColor(.secondary) }
+        if !LocalTranslator.isSupported { Text("需要 iOS 26").foregroundColor(.secondary) }
+      } else {
+        ProviderLink(engine: engine, title: "API Key 与模型").id(engine)
       }
       TestTranslateRow { try await Translator.translate("你好", to: .english) }.id(engine)
-      NavigationLink("API Key") { ProviderListView() }
     } header: {
       Text("翻译")
     } footer: {
-      if engine == .local {
-        Text("在手机上译，不联网、不要钱。支持 Apple 智能的手机，不下载语言包也可能能用。\n本地译不了时，填过硅基流动 Key 的会接着用硅基流动。")
-      } else {
-        Text("打的字会发给\(engine.title)。要先在「API Key」里填好它的 Key。")
+      if engine != .local {
+        Text("输入的文字会发送给\(engine.title)。")
+      } else if !AssistantSettings.apiKey.isEmpty {
+        Text("本地译不了时，会改用硅基流动。")
       }
     }
+  }
+}
+
+/// 进一家服务商的设置，没填 Key 的在右边提醒
+struct ProviderLink: View {
+  let engine: TranslateEngine
+  let title: String
+  @State private var hasKey = true
+
+  var body: some View {
+    ValueLink(title, value: hasKey ? "" : "未填 Key") { ProviderView(engine: engine) }
+      .onAppear { hasKey = !AssistantSettings.apiKey(for: engine).isEmpty }
   }
 }
 
@@ -58,9 +69,9 @@ private struct LanguagePackRow: View {
       Text(title)
       Spacer()
       switch status {
-      case .installed: Text("已下载").foregroundColor(.secondary)
+      case .installed: Image(systemName: "checkmark").foregroundColor(.secondary).accessibilityLabel("已下载")
       case .supported: Button("下载", action: start)
-      case .unsupported: Text("这台设备不支持").foregroundColor(.secondary)
+      case .unsupported: Text("这台设备用不了").foregroundColor(.secondary)
       default: ProgressView()
       }
     }
@@ -93,57 +104,40 @@ private struct LanguagePackRow: View {
 private struct TestTranslateRow: View {
   let run: () async throws -> String
   @State private var isTesting = false
-  @State private var message = ""
+  @State private var result = ""
+  @State private var problem = ""
 
   var body: some View {
-    Button(isTesting ? "测试中…" : "测试翻译") {
+    Button {
       isTesting = true
-      message = ""
+      result = ""
+      problem = ""
       Task { @MainActor in
-        do { message = "正常：你好 → " + (try await run()) } catch { message = "失败：\(error.localizedDescription)" }
+        do { result = try await run() } catch { problem = error.localizedDescription }
         isTesting = false
+      }
+    } label: {
+      HStack {
+        Text("测试")
+        Spacer()
+        if isTesting { ProgressView() } else if !result.isEmpty { Text("你好 → \(result)").foregroundColor(.secondary) }
       }
     }
     .disabled(isTesting)
-    if !message.isEmpty { Text(message).foregroundColor(.secondary) }
-  }
-}
-
-/// 各家的 Key 填了没有
-struct ProviderListView: View {
-  @State private var filled: Set<TranslateEngine> = []
-
-  var body: some View {
-    Form {
-      Section {
-        ForEach(TranslateEngine.online) { engine in
-          NavigationLink { ProviderView(engine: engine) } label: {
-            HStack {
-              Text(engine.title)
-              Spacer()
-              Text(filled.contains(engine) ? "已填" : "未填").foregroundColor(.secondary)
-            }
-          }
-        }
-      } footer: {
-        Text("Key 只存在这台手机的钥匙串里，不会进备份。硅基流动的翻译和语音模型是免费的，其他几家按用量收费。")
-      }
-    }
-    .navigationTitle("API Key")
-    .navigationBarTitleDisplayMode(.inline)
-    .onAppear { filled = Set(TranslateEngine.online.filter { !AssistantSettings.apiKey(for: $0).isEmpty }) }
+    if !problem.isEmpty { Text(problem).font(.footnote).foregroundColor(.red) }
   }
 }
 
 /// 一家的 Key 和模型
-private struct ProviderView: View {
+struct ProviderView: View {
   let engine: TranslateEngine
   @State private var key = ""
   @State private var hasKey: Bool
-  @State private var message = ""
+  @State private var problem = ""
   @State private var model: String
-  @State private var picksModel = false
+  @State private var speechModel = AssistantSettings.speechModel
   @State private var baseURL = AssistantSettings.baseURL
+  @State private var asksToDelete = false
 
   init(engine: TranslateEngine) {
     self.engine = engine
@@ -152,89 +146,86 @@ private struct ProviderView: View {
   }
 
   var body: some View {
-    Form {
-      Section {
-        SecureField(hasKey ? "已保存，要换就在这里填新的" : "粘贴 API Key", text: $key)
+    List {
+      Section("API Key") {
+        SecureField(hasKey ? "已保存，粘贴新的可以替换" : "粘贴 API Key", text: $key)
           .textInputAutocapitalization(.never)
           .autocorrectionDisabled()
-        Button("保存", action: save).disabled(key.isEmpty)
+          .onSubmit(save)
+        if !key.isEmpty { Button("保存", action: save) }
         if hasKey {
-          TestTranslateRow { try await AssistantClient(engine: engine).translate("你好", to: .english) }
-          Button("删除 Key", role: .destructive) {
-            AssistantSettings.saveAPIKey("", for: engine)
-            hasKey = false
-            message = "已删除"
+          TestTranslateRow { try await AssistantClient(engine: engine).translate("你好", to: .english) }.id(model)
+        } else if let page = engine.keyPage {
+          Link(destination: page) {
+            HStack {
+              Text("创建 API Key")
+              Spacer()
+              Image(systemName: "arrow.up.right").font(.footnote)
+            }
           }
         }
-        if !message.isEmpty { Text(message).foregroundColor(.secondary) }
-      } header: {
-        Text("API Key")
-      } footer: {
-        Text("在 \(engine.keyPage)创建。")
       }
 
       Section {
-        Button { picksModel = true } label: {
-          HStack {
-            Text(model).foregroundColor(.primary)
-            Spacer()
-            if isRecommended { Text("推荐").foregroundColor(.secondary) }
-          }
+        ValueLink("翻译模型", value: model) { ModelPickerView(isSpeech: false, engine: engine, model: $model) }
+          .onChange(of: model) { AssistantSettings.setTranslateModel($0, for: engine) }
+        if engine == .siliconflow {
+          ValueLink("语音模型", value: speechModel) { ModelPickerView(isSpeech: true, model: $speechModel) }
+            .onChange(of: speechModel) { AssistantSettings.speechModel = $0 }
         }
-        .sheet(isPresented: $picksModel) { ModelPickerView(isSpeech: false, engine: engine, model: $model) }
-        .onChange(of: model) { AssistantSettings.setTranslateModel($0, for: engine) }
-      } header: {
-        Text("翻译模型")
       } footer: {
-        Text(modelNote)
+        switch engine {
+        case .local, .siliconflow: EmptyView()
+        case .gemini: Text("按用量收费。测试不通过时，换成 gemini-3.1-flash-lite。")
+        default: Text("按用量收费。")
+        }
       }
 
       if engine == .siliconflow {
-        Section {
+        Section("服务地址") {
           TextField("服务地址", text: $baseURL)
             .textInputAutocapitalization(.never)
             .autocorrectionDisabled()
+            .keyboardType(.URL)
             .onChange(of: baseURL) { AssistantSettings.baseURL = $0 }
-        } header: {
-          Text("服务地址")
-        } footer: {
-          Text("可以换成别的兼容 OpenAI 格式的服务，翻译和语音都会用它。清空就恢复默认。")
         }
+      }
+
+      if hasKey {
+        Section { Button("删除 Key", role: .destructive) { asksToDelete = true } }
       }
     }
     .navigationTitle(engine.title)
     .navigationBarTitleDisplayMode(.inline)
-  }
-
-  private var isRecommended: Bool {
-    (engine == .siliconflow ? AssistantSettings.knownFreeModels : AssistantSettings.knownRecommendedModels).contains(model)
-  }
-
-  private var modelNote: String {
-    switch engine {
-    case .siliconflow: return "推荐的是免费模型。"
-    case .gemini: return "推荐的是最便宜里最新的。Google 只让以前用过 Gemini 2.5 的账号用 gemini-2.5-flash-lite，测试不通过就换成 gemini-3.1-flash-lite，价格是它的三倍多。"
-    default: return "推荐的是最便宜里最新的。"
+    .problemAlert("没保存成", $problem)
+    .confirmationDialog("删除 Key？", isPresented: $asksToDelete, titleVisibility: .visible) {
+      Button("删除", role: .destructive) {
+        AssistantSettings.saveAPIKey("", for: engine)
+        hasKey = false
+      }
+    } message: {
+      Text("删除后要重新填写。")
     }
   }
 
   private func save() {
+    guard !key.isEmpty else { return }
     let status = AssistantSettings.saveAPIKey(key, for: engine)
     hasKey = !AssistantSettings.apiKey(for: engine).isEmpty
-    message = status == errSecSuccess && hasKey ? "已保存" : "没保存成（系统错误 \(status)）"
-    if hasKey { key = "" }
+    if status == errSecSuccess, hasKey { key = "" } else { problem = "系统错误 \(status)" }
   }
 }
 
 private extension TranslateEngine {
   /// 在哪里创建 Key
-  var keyPage: String {
+  var keyPage: URL? {
     switch self {
-    case .local, .siliconflow: return "cloud.siliconflow.cn 的「API 密钥」里"
-    case .openai: return "platform.openai.com/api-keys "
-    case .claude: return "platform.claude.com/settings/keys "
-    case .gemini: return "aistudio.google.com/apikey "
-    case .deepseek: return "platform.deepseek.com/api_keys "
+    case .local: return nil
+    case .siliconflow: return URL(string: "https://cloud.siliconflow.cn/account/ak")
+    case .openai: return URL(string: "https://platform.openai.com/api-keys")
+    case .claude: return URL(string: "https://platform.claude.com/settings/keys")
+    case .gemini: return URL(string: "https://aistudio.google.com/apikey")
+    case .deepseek: return URL(string: "https://platform.deepseek.com/api_keys")
     }
   }
 }

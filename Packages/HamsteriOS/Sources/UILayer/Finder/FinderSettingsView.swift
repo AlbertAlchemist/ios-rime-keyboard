@@ -47,13 +47,6 @@ extension FinderSettingsView: UITableViewDataSource {
     1
   }
 
-  func tableView(_ tableView: UITableView, titleForFooterInSection section: Int) -> String? {
-    if section == 1 {
-      return "指后缀为“.txt”及文件夹名包含“.userdb”下的文件"
-    }
-    return nil
-  }
-
   func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
     let settingItem = finderViewModel.settingItems[indexPath.section]
 

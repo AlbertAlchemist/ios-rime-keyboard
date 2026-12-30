@@ -150,6 +150,28 @@ final class SkinTest: XCTestCase {
     XCTAssertGreaterThan(green, 50)
   }
 
+  func testForcedAppearanceBeatsTheSystem() {
+    let old = AppearanceMode.current
+    defer { AppearanceMode.current = old }
+    SkinStore.current = nil
+    SkinStore.activate()
+    let light = UITraitCollection(userInterfaceStyle: .light), dark = UITraitCollection(userInterfaceStyle: .dark)
+    XCTAssertEqual(AppearanceMode.automatic.applied(to: dark).userInterfaceStyle, .dark)
+    XCTAssertEqual(AppearanceMode.light.applied(to: dark).userInterfaceStyle, .light)
+    XCTAssertEqual(AppearanceMode.dark.applied(to: light).userInterfaceStyle, .dark)
+
+    let context = KeyboardContext(), appearance = StandardKeyboardAppearance(keyboardContext: context)
+    AppearanceMode.current = .automatic
+    context.traitCollection = light
+    XCTAssertLessThan(appearance.keyboardBackgroundColor().cgColor.alpha, 0.1, "跟着系统时露出系统的底")
+    AppearanceMode.current = .dark
+    context.traitCollection = AppearanceMode.current.applied(to: light)
+    XCTAssertTrue(context.hasDarkColorScheme)
+    XCTAssertEqual(appearance.keyboardBackgroundColor(), .keyboardBackdrop(dark: true))
+    // 预览要哪种就画哪种，不受这项影响
+    XCTAssertNotEqual(KeyboardSnapshot.image(dark: false)?.pngData(), KeyboardSnapshot.image(dark: true)?.pngData())
+  }
+
   func testFontChangesOnlyKeys() throws {
     SkinStore.current = nil
     let context = KeyboardContext()

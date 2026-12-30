@@ -25,7 +25,7 @@ class OpenSourceViewController: NibLessViewController {
 
 extension OpenSourceViewController {
   override func loadView() {
-    title = "使用开源列表"
+    title = "开源许可"
     view = OpenSourceRootView(openSourceViewModel: openSourceViewModel)
   }
 }

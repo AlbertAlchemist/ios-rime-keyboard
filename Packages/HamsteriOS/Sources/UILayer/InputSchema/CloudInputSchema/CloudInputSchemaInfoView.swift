@@ -163,7 +163,7 @@ class CloudInputSchemaInfoView: NibLessView {
   }
 
   override func setupAppearance() {
-    backgroundColor = .secondarySystemBackground
+    backgroundColor = .systemGroupedBackground
 
     titleLabel.text = inputSchemaInfo.title
     authorLabel.text = inputSchemaInfo.author

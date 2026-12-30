@@ -82,6 +82,11 @@ extension UIView {
 }
 
 extension UIColor {
+  /// 系统键盘的灰底
+  static func keyboardBackdrop(dark: Bool) -> UIColor {
+    dark ? UIColor(white: 0.17, alpha: 1) : UIColor(red: 0.82, green: 0.83, blue: 0.86, alpha: 1)
+  }
+
   /// 候选栏和面板的不透明底色
   static func keyboardPlate(dark: Bool, opaque: Bool = false) -> UIColor {
     let style = KeyboardStyle.current, skin = Skin.current

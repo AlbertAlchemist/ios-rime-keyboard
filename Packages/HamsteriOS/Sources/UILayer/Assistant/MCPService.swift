@@ -81,6 +81,7 @@ public final class MCPService: ObservableObject {
     .text("translateEngine", options: TranslateEngine.allCases.map(\.rawValue), { AssistantSettings.translateEngine.rawValue }, { AssistantSettings.translateEngine = TranslateEngine(rawValue: $0) ?? .local }),
     .text("translateModel", { AssistantSettings.translateModel }, { AssistantSettings.translateModel = $0 }),
     .text("speechModel", { AssistantSettings.speechModel }, { AssistantSettings.speechModel = $0 }),
+    .text("appearanceMode", options: AppearanceMode.allCases.map(\.rawValue), { AppearanceMode.current.rawValue }, { AppearanceMode.current = AppearanceMode(rawValue: $0) ?? .automatic }),
     .text("translateTarget", options: TranslateTarget.allCases.map(\.rawValue), { AssistantSettings.translateTarget }, { AssistantSettings.translateTarget = $0 }),
     .text("speechEngine", options: SpeechEngine.allCases.map(\.rawValue), { SpeechSettings.engine.rawValue }, { SpeechSettings.engine = SpeechEngine(rawValue: $0) ?? .both }),
     .text("speechLanguage", options: SpeechLanguage.allCases.map(\.rawValue), { SpeechSettings.language.rawValue }, { SpeechSettings.language = SpeechLanguage(rawValue: $0) ?? .chinese }),

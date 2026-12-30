@@ -22,10 +22,11 @@ public class KeyboardSettingsViewController: NibLessViewController {
   private let keyboardSettingsViewModel: KeyboardSettingsViewModel
   private let keyboardSettingsSubViewControllerFactory: KeyboardSettingsSubViewControllerFactory
   private let numberNineGridSettingsViewController: NumberNineGridSettingsViewController
-  private let toolbarSettingsViewController: ToolbarSettingsViewController
+  /// 首页也直接打开这两页，用的是同一个实例
+  let toolbarSettingsViewController: ToolbarSettingsViewController
   private let symbolSettingsViewController: SymbolSettingsViewController
   private let symbolKeyboardSettingsViewController: SymbolKeyboardSettingsViewController
-  private let keyboardLayoutViewController: KeyboardLayoutViewController
+  let keyboardLayoutViewController: KeyboardLayoutViewController
   private let spaceSettingsViewController: SpaceSettingsViewController
 
   private var subscriptions = Set<AnyCancellable>()
@@ -47,6 +48,15 @@ public class KeyboardSettingsViewController: NibLessViewController {
       .receive(on: DispatchQueue.main)
       .sink { [unowned self] in
         presentSubView(keyboardSettingsSubView: $0)
+      }
+      .store(in: &subscriptions)
+
+    keyboardSettingsViewModel.restoreConfirmPublished
+      .receive(on: DispatchQueue.main)
+      .sink { [unowned self] restore in
+        // 恢复按钮都在从这里推出去的子页面上
+        let page = navigationController?.topViewController as? NibLessViewController ?? self
+        page.alertConfirm(alertTitle: "恢复默认？", message: "你的修改会丢失。", confirmTitle: "恢复") { restore() }
       }
       .store(in: &subscriptions)
   }
@@ -97,7 +107,7 @@ public class KeyboardSettingsViewController: NibLessViewController {
 
 public extension KeyboardSettingsViewController {
   override func loadView() {
-    title = "键盘设置"
+    title = "按键与符号"
     view = KeyboardSettingsRootView(keyboardSettingsViewModel: keyboardSettingsViewModel)
   }
 }

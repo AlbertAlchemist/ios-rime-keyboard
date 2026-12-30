@@ -41,6 +41,14 @@ class ToolbarSettingsRootView: NibLessView {
   override func activateViewConstraints() {
     tableView.fillSuperview()
   }
+
+  override func didMoveToWindow() {
+    super.didMoveToWindow()
+
+    if let _ = window {
+      tableView.reloadData()
+    }
+  }
 }
 
 extension ToolbarSettingsRootView: UITableViewDataSource, UITableViewDelegate {
@@ -50,6 +58,11 @@ extension ToolbarSettingsRootView: UITableViewDataSource, UITableViewDelegate {
 
   func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
     keyboardSettingsViewModel.toolbarSettings[section].items.count
+  }
+
+  func tableView(_ tableView: UITableView, titleForHeaderInSection section: Int) -> String? {
+    let title = keyboardSettingsViewModel.toolbarSettings[section].title
+    return title.isEmpty ? nil : title
   }
 
   func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {

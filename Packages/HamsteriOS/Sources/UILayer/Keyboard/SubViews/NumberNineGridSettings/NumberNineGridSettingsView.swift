@@ -53,11 +53,11 @@ extension NumberNineGridSettingsView: UITableViewDataSource {
   }
 
   func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
-    1
+    keyboardSettingsViewModel.numberNineGridSettings[section].items.count
   }
 
   func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
-    let settingItem = keyboardSettingsViewModel.numberNineGridSettings[indexPath.section]
+    let settingItem = keyboardSettingsViewModel.numberNineGridSettings[indexPath.section].items[indexPath.row]
     if settingItem.type == .button {
       let cell = tableView.dequeueReusableCell(withIdentifier: ButtonTableViewCell.identifier, for: indexPath)
       guard let cell = cell as? ButtonTableViewCell else { return cell }
@@ -69,21 +69,10 @@ extension NumberNineGridSettingsView: UITableViewDataSource {
     cell.updateWithSettingItem(settingItem)
     return cell
   }
-
-  func tableView(_ tableView: UITableView, viewForFooterInSection section: Int) -> UIView? {
-    if section == 0 {
-      return TableFooterView(footer: Self.enableNumberNineGridInputOnScreenModeRemark)
-    }
-    return nil
-  }
 }
 
 extension NumberNineGridSettingsView: UITableViewDelegate {
   func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
     tableView.deselectRow(at: indexPath, animated: false)
   }
-}
-
-extension NumberNineGridSettingsView {
-  static let enableNumberNineGridInputOnScreenModeRemark = "开启此选项后，符号会直接上屏，不在经过RIME引擎处理。"
 }

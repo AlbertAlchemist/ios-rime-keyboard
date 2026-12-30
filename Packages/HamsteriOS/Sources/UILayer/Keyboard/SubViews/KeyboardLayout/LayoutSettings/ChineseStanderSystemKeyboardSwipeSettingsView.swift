@@ -76,7 +76,7 @@ class ChineseStanderSystemKeyboardSwipeSettingsView: NibLessView {
   }
 
   func setupView() {
-    backgroundColor = .secondarySystemBackground
+    backgroundColor = .systemGroupedBackground
     addSubview(searchBar)
     addSubview(swipeListView)
     NSLayoutConstraint.activate([

@@ -66,9 +66,17 @@ public enum SettingsSubView: String {
   /// 联网调试页面
   case liveStyle
 
+  /// 键盘布局页面
+  case keyboardLayout
+
+  /// 候选栏页面
+  case candidateBar
+
+  /// 高级页面
+  case advanced
+
   /// 主页面
   case main
-
 
   /// 空页面
   case none

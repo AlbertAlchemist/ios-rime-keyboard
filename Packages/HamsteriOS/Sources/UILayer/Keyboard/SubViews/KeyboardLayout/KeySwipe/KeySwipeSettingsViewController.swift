@@ -41,7 +41,7 @@ class KeySwipeSettingsViewController: NibLessViewController {
     self.keyboardSettingsViewModel.alertSwipeSettingDeleteConfirmPublished
       .receive(on: DispatchQueue.main)
       .sink { [unowned self] callback in
-        alertConfirm(alertTitle: "确认删除", confirmTitle: "删除") { callback() }
+        alertConfirm(alertTitle: "删除这个划动？", confirmTitle: "删除") { callback() }
       }
       .store(in: &subscriptions)
 
@@ -49,7 +49,7 @@ class KeySwipeSettingsViewController: NibLessViewController {
       .receive(on: DispatchQueue.main)
       .sink { [unowned self] option, swipe, key, keyboardType in
         if option == .character || option == .symbol {
-          alertText(alertTitle: "字符修改", submitTitle: "保存", submitCallback: { textField in
+          alertText(alertTitle: "字符", submitTitle: "保存", submitCallback: { textField in
             guard let char = textField.text, !char.isEmpty else { return }
             var key = key
             var swipe = swipe
@@ -64,7 +64,7 @@ class KeySwipeSettingsViewController: NibLessViewController {
         }
 
         if option == .shortCommand {
-          alertOptionSheet(alertTitle: "快捷指令修改", addAlertOptions: { [unowned self] optionMenu in
+          alertOptionSheet(alertTitle: "快捷指令", addAlertOptions: { [unowned self] optionMenu in
             ShortcutCommand.allCases.forEach { command in
 
               let alertAction = UIAlertAction(title: command.rawValue, style: .default) {[unowned self] _ in
@@ -99,7 +99,7 @@ class KeySwipeSettingsViewController: NibLessViewController {
         }
 
         if option == .keyboardType {
-          alertOptionSheet(alertTitle: "键盘切换", addAlertOptions: { optionMenu in
+          alertOptionSheet(alertTitle: "切换键盘", addAlertOptions: { optionMenu in
             KeyboardSettingsViewModel.KeyboardTypeOption.allCases.forEach { keyboardTypeOption in
               let alertAction = UIAlertAction(title: keyboardTypeOption.option, style: .default) { _ in
                 if keyboardTypeOption == .custom {
@@ -141,7 +141,7 @@ class KeySwipeSettingsViewController: NibLessViewController {
   }
 
   override func loadView() {
-    title = "划动设置"
+    title = "划动"
     self.view = rootView
 
     let action = UIAction { [unowned self] _ in

@@ -40,7 +40,7 @@ public class RimeViewController: NibLessViewController {
     self.rimeViewModel.rimeRestPublished
       .receive(on: DispatchQueue.main)
       .sink { [unowned self] rest in
-        alertConfirm(alertTitle: "RIME 重置", message: "重置会恢复到初始安装状态，是否确认重置？", confirmTitle: "重置", confirmCallback: {
+        alertConfirm(alertTitle: "重置 RIME？", message: "导入的方案、改过的配置和键盘记住的词都会清空，键盘设置恢复默认。不能恢复。", confirmTitle: "重置", confirmCallback: {
           rest()
         })
       }

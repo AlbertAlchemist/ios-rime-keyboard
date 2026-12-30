@@ -7,7 +7,6 @@
 
 import Combine
 import HamsterUIKit
-import ProgressHUD
 import UIKit
 
 public class RimeRootView: NibLessView {
@@ -61,11 +60,6 @@ public class RimeRootView: NibLessView {
       tableView.reloadData()
     }
   }
-
-  @objc func copySyncConfig() {
-    UIPasteboard.general.string = RimeViewModel.rimeSyncConfigSample
-    ProgressHUD.success("复制成功", interaction: false, delay: 1.5)
-  }
 }
 
 extension RimeRootView: UITableViewDataSource {
@@ -107,17 +101,12 @@ extension RimeRootView: UITableViewDataSource {
   }
 
   public func tableView(_ tableView: UITableView, titleForHeaderInSection section: Int) -> String? {
-    rimeViewModel.settings[section].title
+    let title = rimeViewModel.settings[section].title
+    return title.isEmpty ? nil : title
   }
 
-  public func tableView(_ tableView: UITableView, viewForFooterInSection section: Int) -> UIView? {
-    guard let footer = rimeViewModel.settings[section].footer else { return nil }
-    let view = TableFooterView(footer: footer)
-    if section == 4 {
-      let gesture = UITapGestureRecognizer(target: self, action: #selector(copySyncConfig))
-      view.addGestureRecognizer(gesture)
-    }
-    return view
+  public func tableView(_ tableView: UITableView, titleForFooterInSection section: Int) -> String? {
+    rimeViewModel.settings[section].footer
   }
 }
 

@@ -233,12 +233,6 @@ extension HamsterAppDependencyContainer: KeyboardSettingsSubViewControllerFactor
   }
 }
 
-extension HamsterAppDependencyContainer: KeyboardColorViewModelFactory {
-  func makeKeyboardColorViewModel() -> KeyboardColorViewModel {
-    KeyboardColorViewModel()
-  }
-}
-
 extension HamsterAppDependencyContainer: KeyboardFeedbackViewModelFactory {
   func makeKeyboardFeedbackViewModel() -> KeyboardFeedbackViewModel {
     KeyboardFeedbackViewModel()
@@ -249,12 +243,6 @@ extension HamsterAppDependencyContainer: FileBrowserViewModelFactory {
   func makeFileBrowserViewModel(rootURL: URL) -> FileBrowserViewModel {
     let fileBrowserViewModel = FileBrowserViewModel(rootURL: rootURL)
     return fileBrowserViewModel
-  }
-}
-
-extension HamsterAppDependencyContainer: AppleCloudViewModelFactory {
-  func makeAppleCloudViewModel() -> AppleCloudViewModel {
-    return AppleCloudViewModel(settingsViewModel: settingsViewModel)
   }
 }
 
@@ -315,17 +303,8 @@ extension HamsterAppDependencyContainer: SubViewControllerFactory {
     return keyboardSettingsViewController
   }
 
-  func makeKeyboardColorViewController() -> KeyboardColorViewController {
-    KeyboardColorViewController(keyboardColorViewModelFactory: self)
-  }
-
   func makeKeyboardFeedbackViewController() -> KeyboardFeedbackViewController {
     KeyboardFeedbackViewController(keyboardFeedbackViewModelFactory: self)
-  }
-
-  func makeAppleCloudViewController() -> AppleCloudViewController {
-    let iCloudViewController = AppleCloudViewController(appleCloudViewModelFactory: self)
-    return iCloudViewController
   }
 
   func makeRimeViewController() -> RimeViewController {

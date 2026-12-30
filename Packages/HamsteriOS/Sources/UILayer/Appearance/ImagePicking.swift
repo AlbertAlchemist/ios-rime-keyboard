@@ -70,7 +70,6 @@ final class CropViewController: UIViewController, UIScrollViewDelegate {
   private let done: (UIImage?) -> Void
   let scroll = UIScrollView()
   private let picture: UIImageView
-  private let hint = UILabel()
 
   init(image: UIImage, ratio: CGFloat, done: @escaping (UIImage?) -> Void) {
     self.image = image
@@ -100,11 +99,6 @@ final class CropViewController: UIViewController, UIScrollViewDelegate {
     scroll.layer.borderWidth = 1
     scroll.addSubview(picture)
     view.addSubview(scroll)
-    hint.text = "拖动和缩放，框里的部分会用上"
-    hint.font = .preferredFont(forTextStyle: .footnote)
-    hint.textColor = .secondaryLabel
-    hint.textAlignment = .center
-    view.addSubview(hint)
   }
 
   override func viewDidLayoutSubviews() {
@@ -114,7 +108,6 @@ final class CropViewController: UIViewController, UIScrollViewDelegate {
     let frame = CGRect(x: area.midX - width / 2, y: area.midY - width / ratio / 2, width: width, height: width / ratio)
     guard frame != scroll.frame, width > 0 else { return }
     scroll.frame = frame
-    hint.frame = CGRect(x: 0, y: frame.maxY + 12, width: view.bounds.width, height: 20)
     scroll.zoomScale = 1
     picture.frame = CGRect(origin: .zero, size: image.size)
     scroll.contentSize = image.size

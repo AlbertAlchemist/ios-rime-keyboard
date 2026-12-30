@@ -26,7 +26,7 @@ class RemoteResourceListViewController: NibLessViewController {
     label.font = .preferredFont(forTextStyle: .body)
     label.textAlignment = .center
     label.textColor = .secondaryLabel
-    label.text = "暂无数据"
+    label.text = "还没有下载源"
     return label
   }()
 
@@ -63,14 +63,13 @@ class RemoteResourceListViewController: NibLessViewController {
 
     switch kind {
     case .inputSchema:
-      title = "方案下载"
+      title = "下载方案"
     case .grammarModel:
       title = "下载语法模型"
     }
 
     let addButton = UIBarButtonItem(
-      image: UIImage(systemName: "plus.circle"),
-      style: .plain,
+      barButtonSystemItem: .add,
       target: self,
       action: #selector(addResourceTapped)
     )
@@ -191,17 +190,17 @@ class RemoteResourceListViewController: NibLessViewController {
     case .inputSchema:
       let licenseSuffix = item.license.map { "（\($0)）" } ?? ""
       let alert = UIAlertController(
-        title: "下载并安装 \(item.name)\(licenseSuffix)",
-        message: "覆盖：保留当前 Rime 目录中已有文件（如用户词库、同步配置及语法模型），覆盖同名文件并重新部署。\n替换：清空当前整个 Rime 目录（包含用户词库、同步配置及已下载的语法模型）并安装新方案后重新部署。",
+        title: "安装「\(item.name)」\(licenseSuffix)？",
+        message: "「覆盖」只换掉同名文件，词库还在。「替换」先清空整个 Rime 文件夹，包括词库和配置。",
         preferredStyle: .alert
       )
-      alert.addAction(UIAlertAction(title: "覆盖并部署", style: .default) { [weak self] _ in
+      alert.addAction(UIAlertAction(title: "覆盖", style: .default) { [weak self] _ in
         guard let self else { return }
         Task {
           await self.inputSchemaViewModel.downloadAndInstallRemoteInputSchema(item, installType: .overwrite)
         }
       })
-      alert.addAction(UIAlertAction(title: "替换并部署", style: .destructive) { [weak self] _ in
+      alert.addAction(UIAlertAction(title: "替换", style: .destructive) { [weak self] _ in
         guard let self else { return }
         Task {
           await self.inputSchemaViewModel.downloadAndInstallRemoteInputSchema(item, installType: .replace)
@@ -211,25 +210,22 @@ class RemoteResourceListViewController: NibLessViewController {
       present(alert, animated: true)
 
     case .grammarModel:
-      alertConfirm(
-        alertTitle: "下载语法模型",
-        message: "确认下载「\(item.name)」到当前 Rime 用户目录吗？",
-        confirmTitle: "确定",
-        confirmCallback: { [weak self] in
-          guard let self else { return }
-          Task {
-            await self.inputSchemaViewModel.downloadAndInstallGrammarModel(item)
-          }
+      let alert = UIAlertController(title: "下载「\(item.name)」？", message: nil, preferredStyle: .alert)
+      alert.addAction(UIAlertAction(title: "下载", style: .default) { [weak self] _ in
+        guard let self else { return }
+        Task {
+          await self.inputSchemaViewModel.downloadAndInstallGrammarModel(item)
         }
-      )
+      })
+      alert.addAction(UIAlertAction(title: "取消", style: .cancel))
+      present(alert, animated: true)
     }
   }
 
   private func confirmDelete(for item: RemoteResourceItem) {
     alertConfirm(
-      alertTitle: "删除",
-      message: "确认删除「\(item.name)」吗？",
-      confirmTitle: "确定",
+      alertTitle: "删除「\(item.name)」？",
+      confirmTitle: "删除",
       confirmCallback: { [weak self] in
         guard let self else { return }
         self.store.delete(id: item.id, kind: self.kind)
@@ -283,15 +279,6 @@ extension RemoteResourceListViewController: UITableViewDataSource {
     cell.contentConfiguration = config
     cell.accessoryView = makeDownloadButton(for: item)
     return cell
-  }
-
-  func tableView(_ tableView: UITableView, titleForFooterInSection section: Int) -> String? {
-    switch kind {
-    case .inputSchema:
-      return "预置万象 Pure 与雾凇拼音（GPL-3.0）等第三方方案下载源，点击右侧按钮下载并部署，点击条目可编辑链接或请求头。第三方方案受各自开源协议约束。"
-    case .grammarModel:
-      return "预置万象语法模型下载源，下载后的 .gram 文件将保存至 Rime 用户目录根目录，下载完成后请执行「重新部署」生效。"
-    }
   }
 }
 

@@ -190,12 +190,10 @@ open class StandardKeyboardAppearance: KeyboardAppearance {
 
   /// 键盘背景色
   open func keyboardBackgroundColor() -> UIColor {
-    // 开启键盘配色
-    if let hamsterColor = hamsterColor() {
-      return hamsterColor.backColor
-    }
-
-    return hamsterUIColor.clearInteractable
+    let color = hamsterColor()?.backColor ?? hamsterUIColor.clearInteractable
+    // 固定用浅色或深色时，后面系统的底可能正好相反，自己垫一层
+    guard AppearanceMode.current != .automatic, color.cgColor.alpha <= 0.9 else { return color }
+    return .keyboardBackdrop(dark: keyboardContext.hasDarkColorScheme)
   }
 
   /// 默认拼写区文字大小

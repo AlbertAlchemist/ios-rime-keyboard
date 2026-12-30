@@ -13,7 +13,7 @@ class ChineseNineGridKeyboardSettingsView: NibLessView {
   private let keyboardSettingsViewModel: KeyboardSettingsViewModel
 
   lazy var symbolsView: UIView = SymbolEditorView(
-    headerTitle: "左侧划动符号栏",
+    headerTitle: "左侧符号栏",
     getSymbols: { [unowned self] in keyboardSettingsViewModel.symbolsOfChineseNineGridKeyboard },
     symbolsDidSet: { [unowned self] in
       keyboardSettingsViewModel.symbolsOfChineseNineGridKeyboard = $0
@@ -38,7 +38,7 @@ class ChineseNineGridKeyboardSettingsView: NibLessView {
 
     super.init(frame: .zero)
 
-    backgroundColor = .secondarySystemBackground
+    backgroundColor = .systemGroupedBackground
     addSubview(symbolsView)
     symbolsView.translatesAutoresizingMaskIntoConstraints = false
     NSLayoutConstraint.activate([

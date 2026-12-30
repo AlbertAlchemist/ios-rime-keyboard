@@ -48,7 +48,7 @@ class AddKeySwipeViewController: NibLessViewController {
         }
 
         if option == .shortCommand {
-          alertOptionSheet(alertTitle: "快捷指令修改", addAlertOptions: { optionMenu in
+          alertOptionSheet(alertTitle: "快捷指令", addAlertOptions: { optionMenu in
             ShortcutCommand.allCases.forEach { command in
               let alertAction = UIAlertAction(title: command.rawValue, style: .default) { _ in
                 let action: KeyboardAction = .shortCommand(command)
@@ -61,7 +61,7 @@ class AddKeySwipeViewController: NibLessViewController {
         }
 
         if option == .keyboardType {
-          alertOptionSheet(alertTitle: "键盘切换", addAlertOptions: { optionMenu in
+          alertOptionSheet(alertTitle: "切换键盘", addAlertOptions: { optionMenu in
             KeyboardSettingsViewModel.KeyboardTypeOption.allCases.forEach { keyboardTypeOption in
               let alertAction = UIAlertAction(title: keyboardTypeOption.option, style: .default) { _ in
                 if keyboardTypeOption == .custom {
@@ -91,7 +91,7 @@ class AddKeySwipeViewController: NibLessViewController {
   }
 
   override func loadView() {
-    title = "新增滑动"
+    title = "添加划动"
     view = AddKeySwipeRootView(KeyboardSettingsViewModel: keyboardSettingsViewModel, key: key, keyboardType: keyboardType)
   }
 }

@@ -120,10 +120,18 @@ jobs:
             xcrun simctl launch $ID mykeys.app -preview $N
             sleep 12; xcrun simctl io $ID screenshot shots/$N.png
           done
+          # 首页和各设置页
+          shoot() { xcrun simctl terminate $ID mykeys.app || true; xcrun simctl launch $ID mykeys.app "${@:2}"; sleep 7; xcrun simctl io $ID screenshot shots/$1.png; }
+          for N in font skin colors mcp provider toolbar correction language update; do shoot $N -preview $N; done
+          shoot skin-editor -preview skin-editor -skin 晚霞
+          shoot keys-forced-dark -preview keys -mode dark
+          shoot home
+          for N in keyboardLayout keyboardSettings candidateBar feedback inputSchema advanced rime finder uploadInputSchema backup about; do shoot page-$N -page $N; done
           xcrun simctl ui $ID appearance dark
-          xcrun simctl terminate $ID mykeys.app || true
-          xcrun simctl launch $ID mykeys.app -preview edit
-          sleep 12; xcrun simctl io $ID screenshot shots/edit-dark.png
+          for N in edit font skin mcp assistant; do shoot $N-dark -preview $N; done
+          shoot keys-forced-light -preview keys -mode light
+          shoot home-dark
+          shoot page-keyboardLayout-dark -page keyboardLayout
           ls ~/Library/Logs/DiagnosticReports | grep -i hamster && cp ~/Library/Logs/DiagnosticReports/Hamster* shots/ || true
           test $OK = 1
       - if: always()

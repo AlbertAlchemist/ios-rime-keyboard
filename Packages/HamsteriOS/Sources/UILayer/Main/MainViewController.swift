@@ -14,10 +14,8 @@ protocol SubViewControllerFactory {
   func makeInputSchemaViewController() -> InputSchemaViewController
   func makeFinderViewController() -> FinderViewController
   func makeKeyboardSettingsViewController() -> KeyboardSettingsViewController
-  func makeKeyboardColorViewController() -> KeyboardColorViewController
   func makeKeyboardFeedbackViewController() -> KeyboardFeedbackViewController
   func makeUploadInputSchemaViewController() -> UploadInputSchemaViewController
-  func makeAppleCloudViewController() -> AppleCloudViewController
   func makeBackupViewController() -> BackupViewController
   func makeAboutViewController() -> AboutViewController
   func makeRimeViewController() -> RimeViewController
@@ -37,9 +35,6 @@ open class MainViewController: UISplitViewController {
   private lazy var keyboardSettingsViewController: KeyboardSettingsViewController
     = subViewControllerFactory.makeKeyboardSettingsViewController()
 
-  private lazy var keyboardColorViewController: KeyboardColorViewController
-    = subViewControllerFactory.makeKeyboardColorViewController()
-
   private lazy var keyboardFeedbackViewController: KeyboardFeedbackViewController
     = subViewControllerFactory.makeKeyboardFeedbackViewController()
 
@@ -52,14 +47,12 @@ open class MainViewController: UISplitViewController {
   private lazy var backupViewController: BackupViewController
     = subViewControllerFactory.makeBackupViewController()
 
-  private lazy var iCloudViewController: AppleCloudViewController
-    = subViewControllerFactory.makeAppleCloudViewController()
-
   private lazy var aboutViewController: AboutViewController
     = subViewControllerFactory.makeAboutViewController()
 
   private lazy var primaryNavigationViewController: UINavigationController = {
     let vc = UINavigationController(rootViewController: settingsViewController)
+    vc.navigationBar.prefersLargeTitles = true
     return vc
   }()
 
@@ -107,6 +100,11 @@ extension MainViewController {
       }
       .store(in: &subscriptions)
 
+    mainViewModel.pushSubject
+      .receive(on: DispatchQueue.main)
+      .sink { [unowned self] in push($0) }
+      .store(in: &subscriptions)
+
     mainViewModel.shortcutItemTypePublished
       .receive(on: DispatchQueue.main)
       .sink { [unowned self] type in
@@ -138,102 +136,55 @@ extension MainViewController: UISplitViewControllerDelegate {
 
 extension MainViewController {
   func navigationResponse(to subView: SettingsSubView) {
-    switch subView {
-    case .inputSchema:
-      presentInputSchemaViewController()
-    case .finder:
-      presentFinderViewController()
-    case .uploadInputSchema:
-      presentUploadInputSchemaViewController()
-    case .keyboardSettings:
-      presentKeyboardSettingsViewController()
-    case .colorSchema:
-      presentKeyboardColorViewController()
-    case .feedback:
-      presentKeyboardFeedbackViewController()
-    case .rime:
-      presentRimeViewController()
-    case .backup:
-      presentBackupViewController()
-    case .iCloud:
-      presentAppleCloudViewController()
-    case .about:
-      presentAboutViewController()
-    case .assistant:
-      presentViewController(AssistantSettingsViewController())
-    case .skin:
-      presentViewController(SkinViewController())
-    case .font:
-      presentViewController(FontViewController())
-    case .toolbarItems:
-      presentViewController(ToolbarItemsViewController())
-    case .keyCorrection:
-      presentViewController(KeyCorrectionViewController())
-    case .languageModel:
-      presentViewController(LanguageModelViewController())
-    case .autoUpdate:
-      presentViewController(AutoUpdateViewController())
-    case .mcp:
-      presentViewController(MCPViewController())
-    case .liveStyle:
-      presentViewController(LiveStyleViewController())
-    case .main:
-      presentMainViewController()
-    default:
-      return
+    if subView == .main { presentMainViewController() }
+    guard let page = controller(for: subView) else { return }
+    primaryNavigationViewController.popToRootViewController(animated: false)
+    if isCollapsed {
+      primaryNavigationViewController.pushViewController(page, animated: true)
+    } else {
+      secondaryNavigationViewController.viewControllers = [page]
     }
+  }
+
+  /// 在现在这一页上面打开
+  func push(_ subView: SettingsSubView) {
+    let navigation = isCollapsed ? primaryNavigationViewController : secondaryNavigationViewController
+    guard let page = controller(for: subView), !navigation.viewControllers.contains(page) else { return }
+    navigation.pushViewController(page, animated: true)
+  }
+
+  private func controller(for subView: SettingsSubView) -> UIViewController? {
+    let page: UIViewController
+    switch subView {
+    case .inputSchema: page = inputSchemaViewController
+    case .finder: page = finderViewController
+    case .uploadInputSchema: page = uploadInputSchemaViewController
+    case .keyboardSettings: page = keyboardSettingsViewController
+    case .keyboardLayout: page = keyboardSettingsViewController.keyboardLayoutViewController
+    case .candidateBar: page = keyboardSettingsViewController.toolbarSettingsViewController
+    case .colorSchema: page = ColorSchemeViewController()
+    case .feedback: page = keyboardFeedbackViewController
+    case .rime: page = rimeViewController
+    // 没有 iCloud 权限，旧链接打开备份页
+    case .backup, .iCloud: page = backupViewController
+    case .about: page = aboutViewController
+    case .assistant: page = AssistantSettingsViewController()
+    case .skin: page = SkinViewController()
+    case .font: page = FontViewController()
+    case .toolbarItems: page = ToolbarItemsViewController()
+    case .keyCorrection: page = KeyCorrectionViewController()
+    case .languageModel: page = LanguageModelViewController()
+    case .autoUpdate: page = AutoUpdateViewController()
+    case .mcp: page = MCPViewController()
+    case .liveStyle: page = LiveStyleViewController()
+    case .advanced: page = AdvancedViewController()
+    case .main, .none: return nil
+    }
+    page.navigationItem.largeTitleDisplayMode = .never
+    return page
   }
 
   func presentMainViewController() {
     primaryNavigationViewController.popToRootViewController(animated: false)
-  }
-
-  func presentInputSchemaViewController() {
-    presentViewController(inputSchemaViewController)
-  }
-
-  func presentFinderViewController() {
-    presentViewController(finderViewController)
-  }
-
-  func presentUploadInputSchemaViewController() {
-    presentViewController(uploadInputSchemaViewController)
-  }
-
-  func presentKeyboardSettingsViewController() {
-    presentViewController(keyboardSettingsViewController)
-  }
-
-  func presentKeyboardColorViewController() {
-    presentViewController(keyboardColorViewController)
-  }
-
-  func presentKeyboardFeedbackViewController() {
-    presentViewController(keyboardFeedbackViewController)
-  }
-
-  func presentRimeViewController() {
-    presentViewController(rimeViewController)
-  }
-
-  func presentBackupViewController() {
-    presentViewController(backupViewController)
-  }
-
-  func presentAppleCloudViewController() {
-    presentViewController(iCloudViewController)
-  }
-
-  func presentAboutViewController() {
-    presentViewController(aboutViewController)
-  }
-
-  private func presentViewController(_ vc: UIViewController) {
-    primaryNavigationViewController.popToRootViewController(animated: false)
-    if isCollapsed {
-      primaryNavigationViewController.pushViewController(vc, animated: true)
-      return
-    }
-    secondaryNavigationViewController.viewControllers = [vc]
   }
 }

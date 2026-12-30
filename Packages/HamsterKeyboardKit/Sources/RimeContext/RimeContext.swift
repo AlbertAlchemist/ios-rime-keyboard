@@ -330,7 +330,7 @@ public extension RimeContext {
     // 配置部署到一半会重新读，先记下来
     let keepsMemory = configuration.rime?.overrideDictFiles == false
     // 如果开启 iCloud，则先将 iCloud 下文件增量复制到 Sandbox
-    if let enableAppleCloud = configuration.general?.enableAppleCloud, enableAppleCloud == true {
+    if configuration.general?.enableAppleCloud == true, URL.iCloudDocumentURL != nil {
       let regex = configuration.general?.regexOnCopyFile ?? []
       do {
         try FileManager.copyAppleCloudSharedSupportDirectoryToSandbox(regex)

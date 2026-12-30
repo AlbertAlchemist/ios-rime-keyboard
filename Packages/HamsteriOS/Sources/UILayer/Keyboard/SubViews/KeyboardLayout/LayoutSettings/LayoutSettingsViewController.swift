@@ -57,7 +57,7 @@ class LayoutSettingsViewController: NibLessViewController {
       .sink { [unowned self] action in
         if action == .chineseLayoutSwipeSettings {
           let addSwipeAction = UIAction { [unowned self] _ in
-            alertOptionSheet(alertTitle: "新增滑动Action", addAlertOptions: { optionMenu in
+            alertOptionSheet(alertTitle: "添加划动按键", addAlertOptions: { optionMenu in
               [KeyboardSettingsViewModel.KeyboardActionOption.character, KeyboardSettingsViewModel.KeyboardActionOption.symbol]
                 .forEach { actionOption in
                   let action = UIAlertAction(title: actionOption.option, style: .default) { _ in
@@ -68,7 +68,7 @@ class LayoutSettingsViewController: NibLessViewController {
                       let key = Key(action: action)
                       let keyboardType: KeyboardType = .chinese(.lowercased)
                       guard !self.keyboardSettingsViewModel.swipeKeyExists(key, keyboardType: keyboardType) else {
-                        ProgressHUD.failed("\(action.yamlString)已经存在")
+                        ProgressHUD.failed("已经有这个按键了")
                         return
                       }
                       self.keyboardSettingsViewModel.saveKeySwipe(key, keyboardType: keyboardType)

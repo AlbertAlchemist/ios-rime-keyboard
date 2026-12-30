@@ -15,56 +15,55 @@ struct ModelPickerView: View {
   @State private var models: [String] = []
   @State private var text = ""
   @State private var search = ""
-  @State private var message = "正在列出模型…"
+  @State private var isLoading = true
+  @State private var problem = ""
+
+  private var original: String { isSpeech ? AssistantSettings.defaultSpeechModel : engine.defaultModel }
+
+  /// 免费的，或者最便宜里最新的
+  private var recommended: Set<String> { engine == .siliconflow ? AssistantSettings.knownFreeModels : AssistantSettings.knownRecommendedModels }
 
   var body: some View {
-    NavigationView {
-      List {
-        Section {
-          TextField("模型名称", text: $text)
-            .textInputAutocapitalization(.never)
-            .autocorrectionDisabled()
-          Button("使用这个名称") { choose(text) }.disabled(text.trimmingCharacters(in: .whitespaces).isEmpty || text == model)
-          Button("恢复默认") { choose(isSpeech ? AssistantSettings.defaultSpeechModel : engine.defaultModel) }
-        } header: {
-          Text("手动填写")
-        }
-        Section {
-          if !message.isEmpty { Text(message).foregroundColor(.secondary) }
-          ForEach(models.filter { search.isEmpty || $0.localizedCaseInsensitiveContains(search) }, id: \.self) { name in
-            Button { choose(name) } label: {
-              HStack {
-                Text(name).foregroundColor(.primary)
-                Spacer()
-                if name == model { Image(systemName: "checkmark").foregroundColor(.accentColor) }
-              }
+    List {
+      Section {
+        if isLoading { ProgressView().frame(maxWidth: .infinity) }
+        if !problem.isEmpty { Text(problem).font(.footnote).foregroundColor(.red) }
+        ForEach(models.filter { search.isEmpty || $0.localizedCaseInsensitiveContains(search) }, id: \.self) { name in
+          Button { choose(name) } label: {
+            HStack {
+              Text(name).foregroundColor(.primary)
+              Spacer()
+              if recommended.contains(name) { Text(engine == .siliconflow ? "免费" : "推荐").font(.footnote).foregroundColor(.secondary) }
+              if name == model { Image(systemName: "checkmark").font(.body.weight(.semibold)).foregroundColor(.accentColor) }
             }
           }
-        } header: {
-          Text("服务商提供的")
-        } footer: {
-          Text("各个模型的收费不同，选之前可以在服务商网站上看价格。")
         }
       }
-      .searchable(text: $search, prompt: "查找")
-      .navigationTitle(isSpeech ? "语音模型" : "翻译模型")
-      .navigationBarTitleDisplayMode(.inline)
-      .toolbar { ToolbarItem(placement: .cancellationAction) { Button("关闭") { dismiss() } } }
+
+      Section("手动填写") {
+        TextField("模型名称", text: $text)
+          .textInputAutocapitalization(.never)
+          .autocorrectionDisabled()
+          .onSubmit { choose(text) }
+        if !text.trimmingCharacters(in: .whitespaces).isEmpty, text != model { Button("使用这个名称") { choose(text) } }
+      }
+
+      if model != original { Section { Button("恢复默认") { choose(original) } } }
     }
-    .navigationViewStyle(.stack)
+    .searchable(text: $search, prompt: "查找")
+    .navigationTitle(isSpeech ? "语音模型" : "翻译模型")
+    .navigationBarTitleDisplayMode(.inline)
     .task {
       text = model
-      do {
-        models = try await AssistantClient(engine: engine).models(speech: isSpeech)
-        message = models.isEmpty ? "没有列出模型，请手动填写" : ""
-      } catch {
-        message = "没能列出：\(error.localizedDescription)"
-      }
+      do { models = try await AssistantClient(engine: engine).models(speech: isSpeech) } catch { problem = error.localizedDescription }
+      isLoading = false
     }
   }
 
   private func choose(_ name: String) {
-    model = name.trimmingCharacters(in: .whitespacesAndNewlines)
+    let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !name.isEmpty else { return }
+    model = name
     dismiss()
   }
 }

@@ -21,7 +21,9 @@ class ToggleTableViewCell: NibLessTableViewCell {
 
   lazy var label: UILabel = {
     let label = UILabel(frame: .zero)
-    label.font = UIFont.systemFont(ofSize: UIFont.labelFontSize)
+    label.font = .preferredFont(forTextStyle: .body)
+    label.adjustsFontForContentSizeCategory = true
+    label.numberOfLines = 0
     label.translatesAutoresizingMaskIntoConstraints = false
     return label
   }()
@@ -30,6 +32,8 @@ class ToggleTableViewCell: NibLessTableViewCell {
     let switchView = UISwitch(frame: .zero)
     switchView.addTarget(self, action: #selector(toggleAction), for: .valueChanged)
     switchView.translatesAutoresizingMaskIntoConstraints = false
+    switchView.setContentHuggingPriority(.required, for: .horizontal)
+    switchView.setContentCompressionResistancePriority(.required, for: .horizontal)
     return switchView
   }()
 
@@ -39,18 +43,19 @@ class ToggleTableViewCell: NibLessTableViewCell {
 
   override init(style: UITableViewCell.CellStyle, reuseIdentifier: String?) {
     super.init(style: style, reuseIdentifier: reuseIdentifier)
-//    accessoryView = switchView
-
     contentView.addSubview(label)
     contentView.addSubview(switchView)
-    NSLayoutConstraint.activate([
-      label.topAnchor.constraint(equalToSystemSpacingBelow: contentView.topAnchor, multiplier: 1),
-      contentView.bottomAnchor.constraint(equalToSystemSpacingBelow: label.bottomAnchor, multiplier: 1),
-      label.leadingAnchor.constraint(equalToSystemSpacingAfter: contentView.leadingAnchor, multiplier: 2),
+    keepStandardRowHeight()
 
-      switchView.leadingAnchor.constraint(equalTo: label.trailingAnchor),
-      switchView.centerYAnchor.constraint(equalTo: label.centerYAnchor),
-      contentView.trailingAnchor.constraint(equalToSystemSpacingAfter: switchView.trailingAnchor, multiplier: 1)
+    let margins = contentView.layoutMarginsGuide
+    NSLayoutConstraint.activate([
+      label.topAnchor.constraint(equalTo: margins.topAnchor),
+      label.bottomAnchor.constraint(equalTo: margins.bottomAnchor),
+      label.leadingAnchor.constraint(equalTo: margins.leadingAnchor),
+
+      switchView.leadingAnchor.constraint(equalTo: label.trailingAnchor, constant: 8),
+      switchView.centerYAnchor.constraint(equalTo: contentView.centerYAnchor),
+      switchView.trailingAnchor.constraint(equalTo: margins.trailingAnchor)
     ])
   }
 
@@ -80,13 +85,5 @@ class ToggleTableViewCell: NibLessTableViewCell {
       let value = toggleValue()
       switchView.setOn(value, animated: false)
     }
-
-//    var config = UIListContentConfiguration.cell()
-//    config.text = state.settingItemModel?.text
-//    config.secondaryText = state.settingItemModel?.secondaryText
-//    if let toggleValue = state.settingItemModel?.toggleValue {
-//      switchView.setOn(toggleValue(), animated: false)
-//    }
-//    contentConfiguration = config
   }
 }

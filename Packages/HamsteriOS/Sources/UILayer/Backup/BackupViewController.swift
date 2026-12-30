@@ -40,12 +40,23 @@ class BackupViewController: NibLessViewController {
       deleteBackupAction()
     case .rename:
       renameAction()
+    case .restore:
+      restoreAction()
+    }
+  }
+
+  func restoreAction() {
+    guard let selectFile = backupViewModel.selectFile else { return }
+    alertConfirm(alertTitle: "恢复这个备份？", message: "现在的方案和设置会被覆盖。", confirmTitle: "恢复") { [unowned self] in
+      Task {
+        await backupViewModel.restore(fileInfo: selectFile)
+      }
     }
   }
 
   func deleteBackupAction() {
-    let alertController = UIAlertController(title: "是否删除？", message: "文件删除后无法恢复，确认删除？", preferredStyle: .alert)
-    alertController.addAction(UIAlertAction(title: "确认", style: .destructive, handler: { [unowned self] _ in
+    let alertController = UIAlertController(title: "删除这个备份？", message: "不能恢复。", preferredStyle: .alert)
+    alertController.addAction(UIAlertAction(title: "删除", style: .destructive, handler: { [unowned self] _ in
       Task {
         guard let selectFile = backupViewModel.selectFile else { return }
         do {
@@ -61,9 +72,9 @@ class BackupViewController: NibLessViewController {
   }
 
   func renameAction() {
-    let alertController = UIAlertController(title: "修改备份文件名称", message: nil, preferredStyle: .alert)
-    alertController.addTextField { $0.placeholder = "新文件名称" }
-    alertController.addAction(UIAlertAction(title: "确认", style: .destructive, handler: { [unowned self, alertController] _ in
+    let alertController = UIAlertController(title: "改名", message: nil, preferredStyle: .alert)
+    alertController.addTextField { $0.placeholder = "新名称" }
+    alertController.addAction(UIAlertAction(title: "好", style: .default, handler: { [unowned self, alertController] _ in
       Task {
         guard let textFields = alertController.textFields else { return }
         guard let selectFile = backupViewModel.selectFile else { return }

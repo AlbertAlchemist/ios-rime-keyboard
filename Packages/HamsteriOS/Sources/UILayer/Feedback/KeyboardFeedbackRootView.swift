@@ -15,13 +15,16 @@ class KeyboardFeedbackRootView: NibLessView {
   private var subscriptions = Set<AnyCancellable>()
   private let keyboardFeedbackViewModel: KeyboardFeedbackViewModel
 
+  /// 震动强度，只在打开震动时有这一行
+  private let intensityIndexPath = IndexPath(row: 1, section: 1)
+
   lazy var tableView: UITableView = {
     let tableView = UITableView(frame: .zero, style: .insetGrouped)
+    tableView.register(ToggleTableViewCell.self, forCellReuseIdentifier: ToggleTableViewCell.identifier)
+    tableView.register(PullDownMenuCell.self, forCellReuseIdentifier: PullDownMenuCell.identifier)
     tableView.delegate = self
     tableView.dataSource = self
     tableView.allowsSelection = false
-    tableView.rowHeight = UITableView.automaticDimension
-    tableView.estimatedRowHeight = 40
     return tableView
   }()
 
@@ -37,10 +40,7 @@ class KeyboardFeedbackRootView: NibLessView {
     keyboardFeedbackViewModel.hapticFeedbackStatePublished
       .receive(on: DispatchQueue.main)
       .sink { [unowned self] _ in
-        let animator = UIViewPropertyAnimator(duration: 0.3, curve: .easeInOut) {
-          self.tableView.reloadRows(at: [IndexPath(row: 0, section: 1)], with: .automatic)
-        }
-        animator.startAnimation()
+        updateIntensityRow()
       }
       .store(in: &subscriptions)
   }
@@ -48,6 +48,26 @@ class KeyboardFeedbackRootView: NibLessView {
   func setupTableView() {
     addSubview(tableView)
     tableView.fillSuperview()
+  }
+
+  override func didMoveToWindow() {
+    super.didMoveToWindow()
+
+    if let _ = window {
+      tableView.reloadData()
+    }
+  }
+
+  private func updateIntensityRow() {
+    let isShown = tableView.numberOfRows(inSection: intensityIndexPath.section) > intensityIndexPath.row
+    let isEnabled = keyboardFeedbackViewModel.enableHapticFeedback
+    if isEnabled, isShown {
+      tableView.reloadRows(at: [intensityIndexPath], with: .none)
+    } else if isEnabled {
+      tableView.insertRows(at: [intensityIndexPath], with: .fade)
+    } else if isShown {
+      tableView.deleteRows(at: [intensityIndexPath], with: .fade)
+    }
   }
 }
 
@@ -57,28 +77,25 @@ extension KeyboardFeedbackRootView: UITableViewDataSource, UITableViewDelegate {
   }
 
   func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
-    1
+    section == intensityIndexPath.section && keyboardFeedbackViewModel.enableHapticFeedback ? 2 : 1
   }
 
   func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
-    if indexPath.section == 0 {
-      let cell = ToggleTableViewCell(style: .default, reuseIdentifier: ToggleTableViewCell.identifier)
-      cell.settingItem = .init(
-        text: "开启按键声",
-        toggleValue: { [unowned self] in keyboardFeedbackViewModel.enableKeySounds },
-        toggleHandled: { [unowned self] in
-          keyboardFeedbackViewModel.enableKeySounds = $0
-        }
-      )
+    if indexPath == intensityIndexPath {
+      let cell = tableView.dequeueReusableCell(withIdentifier: PullDownMenuCell.identifier, for: indexPath)
+      guard let cell = cell as? PullDownMenuCell else { return cell }
+      cell.updateWithSettingItem(keyboardFeedbackViewModel.intensitySetting)
       return cell
     }
-    return HapticFeedbackTableViewCell(keyboardFeedbackViewModel: keyboardFeedbackViewModel)
+
+    let cell = tableView.dequeueReusableCell(withIdentifier: ToggleTableViewCell.identifier, for: indexPath)
+    guard let cell = cell as? ToggleTableViewCell else { return cell }
+    cell.updateWithSettingItem(indexPath.section == 0 ? keyboardFeedbackViewModel.soundSetting : keyboardFeedbackViewModel.hapticSetting)
+    return cell
   }
 
   func tableView(_ tableView: UITableView, titleForFooterInSection section: Int) -> String? {
-    if section == 1 {
-      return "开启震动需要为键盘开启“完全访问权限”"
-    }
-    return ""
+    // 应用读不到键盘有没有完全访问，所以一直留着这一句
+    section == 1 ? "震动需要给键盘打开「允许完全访问」。" : nil
   }
 }

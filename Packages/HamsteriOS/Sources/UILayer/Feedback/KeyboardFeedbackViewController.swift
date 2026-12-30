@@ -22,7 +22,7 @@ class KeyboardFeedbackViewController: NibLessViewController {
   }
 
   override func loadView() {
-    title = "键盘反馈"
+    title = "按键音与震动"
     view = KeyboardFeedbackRootView(
       keyboardFeedbackViewModel: keyboardFeedbackViewModel
     )

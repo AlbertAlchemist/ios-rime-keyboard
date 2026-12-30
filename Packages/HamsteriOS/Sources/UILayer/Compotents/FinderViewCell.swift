@@ -60,6 +60,7 @@ class FinderViewCell: NibLessTableViewCell {
 
     if let modifiedDate = state.fileInfo?.fileModifiedDate {
       cellConfig.secondaryText = DateFormatter.longTimeFormatStyle.string(from: modifiedDate)
+      cellConfig.secondaryTextProperties.color = .secondaryLabel
     }
 
     self.contentConfiguration = cellConfig

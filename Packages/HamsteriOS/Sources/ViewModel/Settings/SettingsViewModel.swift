@@ -24,26 +24,6 @@ public class SettingsViewModel: ObservableObject {
     self.backupViewModel = backupViewModel
   }
 
-  public var enableColorSchema: Bool {
-    get {
-      HamsterAppDependencyContainer.shared.configuration.keyboard?.enableColorSchema ?? false
-    }
-    set {
-      HamsterAppDependencyContainer.shared.configuration.keyboard?.enableColorSchema = newValue
-      HamsterAppDependencyContainer.shared.applicationConfiguration.keyboard?.enableColorSchema = newValue
-    }
-  }
-
-  public var enableAppleCloud: Bool {
-    get {
-      HamsterAppDependencyContainer.shared.configuration.general?.enableAppleCloud ?? false
-    }
-    set {
-      HamsterAppDependencyContainer.shared.configuration.general?.enableAppleCloud = newValue
-      HamsterAppDependencyContainer.shared.applicationConfiguration.general?.enableAppleCloud = newValue
-    }
-  }
-
   var tableReloadSubject = PassthroughSubject<Bool, Never>()
   var tableReloadPublished: AnyPublisher<Bool, Never> {
     tableReloadSubject.eraseToAnyPublisher()
@@ -79,7 +59,7 @@ public class SettingsViewModel: ObservableObject {
             favoriteButton: .rimeDeploy
           )
         case .rimeSync: return SettingItemModel(
-            text: "RIME同步",
+            text: "RIME 同步",
             type: .button,
             buttonAction: { [weak self] in
               guard let self = self else { return }
@@ -88,192 +68,56 @@ public class SettingsViewModel: ObservableObject {
             favoriteButton: .rimeSync
           )
         case .appBackup: return SettingItemModel(
-            text: "应用备份",
+            text: "备份",
             type: .button,
             buttonAction: { [weak self] in
               guard let self = self else { return }
               await backupViewModel.backup()
             },
-            favoriteButton: .rimeSync
+            favoriteButton: .appBackup
           )
         }
       }
   }
 
-  /// 设置选项
-  public lazy var sections: [SettingSectionModel] = {
-    let sections = [
-      SettingSectionModel(title: "输入相关", items: [
-        .init(
-          icon: UIImage(systemName: "highlighter")!.withTintColor(.yellow),
-          text: "输入方案设置",
-          accessoryType: .disclosureIndicator,
-          navigationAction: { [unowned self] in
-            self.mainViewModel.subViewSubject.send(.inputSchema)
-          }
-        ),
-        .init(
-          icon: UIImage(systemName: "wifi")!,
-          text: "Wi-Fi上传方案",
-          accessoryType: .disclosureIndicator,
-          navigationAction: { [unowned self] in
-            self.mainViewModel.subViewSubject.send(.uploadInputSchema)
-          }
-        ),
-        .init(
-          icon: UIImage(systemName: "folder")!,
-          text: "文件管理",
-          accessoryType: .disclosureIndicator,
-          navigationAction: { [unowned self] in
-            self.mainViewModel.subViewSubject.send(.finder)
-          }
-        ),
-      ]),
-      SettingSectionModel(title: "翻译与语音", items: [
-        .init(
-          icon: UIImage(systemName: "mic")!,
-          text: "翻译与语音",
-          accessoryType: .disclosureIndicator,
-          navigationAction: { [unowned self] in
-            self.mainViewModel.subViewSubject.send(.assistant)
-          }
-        ),
-      ]),
-      SettingSectionModel(title: "外观", items: [
-        .init(
-          icon: UIImage(systemName: "photo.on.rectangle.angled")!,
-          text: "皮肤",
-          accessoryType: .disclosureIndicator,
-          navigationAction: { [unowned self] in
-            self.mainViewModel.subViewSubject.send(.skin)
-          }
-        ),
-        .init(
-          icon: UIImage(systemName: "f.cursive")!,
-          text: "按键字体",
-          accessoryType: .disclosureIndicator,
-          navigationAction: { [unowned self] in
-            self.mainViewModel.subViewSubject.send(.font)
-          }
-        ),
-      ]),
-      SettingSectionModel(title: "键盘相关", items: [
-        .init(
-          icon: UIImage(systemName: "square.grid.2x2")!,
-          text: "工具栏",
-          accessoryType: .disclosureIndicator,
-          navigationAction: { [unowned self] in
-            self.mainViewModel.subViewSubject.send(.toolbarItems)
-          }
-        ),
-        .init(
-          icon: UIImage(systemName: "hand.tap")!,
-          text: "按键纠错",
-          accessoryType: .disclosureIndicator,
-          navigationAction: { [unowned self] in
-            self.mainViewModel.subViewSubject.send(.keyCorrection)
-          }
-        ),
-        .init(
-          icon: UIImage(systemName: "text.badge.checkmark")!,
-          text: "语言模型",
-          accessoryType: .disclosureIndicator,
-          navigationAction: { [unowned self] in
-            self.mainViewModel.subViewSubject.send(.languageModel)
-          }
-        ),
-        .init(
-          icon: UIImage(systemName: "arrow.triangle.2.circlepath")!,
-          text: "自动更新",
-          accessoryType: .disclosureIndicator,
-          navigationAction: { [unowned self] in
-            self.mainViewModel.subViewSubject.send(.autoUpdate)
-          }
-        ),
-        .init(
-          icon: UIImage(systemName: "point.3.connected.trianglepath.dotted")!,
-          text: "MCP",
-          accessoryType: .disclosureIndicator,
-          navigationAction: { [unowned self] in
-            self.mainViewModel.subViewSubject.send(.mcp)
-          }
-        ),
-        .init(
-          icon: UIImage(systemName: "antenna.radiowaves.left.and.right")!,
-          text: "联网调试",
-          accessoryType: .disclosureIndicator,
-          navigationAction: { [unowned self] in
-            self.mainViewModel.subViewSubject.send(.liveStyle)
-          }
-        ),
-        .init(
-          icon: UIImage(systemName: "keyboard")!,
-          text: "键盘设置",
-          accessoryType: .disclosureIndicator,
-          navigationAction: { [unowned self] in
-            self.mainViewModel.subViewSubject.send(.keyboardSettings)
-          }
-        ),
-        .init(
-          icon: UIImage(systemName: "paintpalette")!,
-          text: "键盘配色",
-          accessoryType: .disclosureIndicator,
-          navigationLinkLabel: { [unowned self] in enableColorSchema ? "启用" : "禁用" },
-          navigationAction: { [unowned self] in
-            self.mainViewModel.subViewSubject.send(.colorSchema)
-          }
-        ),
-        .init(
-          icon: UIImage(systemName: "speaker.wave.3")!,
-          text: "按键音与震动",
-          accessoryType: .disclosureIndicator,
-          navigationAction: { [unowned self] in
-            self.mainViewModel.subViewSubject.send(.feedback)
-          }
-        ),
-      ]),
-      SettingSectionModel(title: "同步与备份", items: [
-        .init(
-          icon: UIImage(systemName: "externaldrive.badge.icloud")!,
-          text: "iCloud同步",
-          accessoryType: .disclosureIndicator,
-          navigationLinkLabel: { [unowned self] in enableAppleCloud ? "启用" : "禁用" },
-          navigationAction: { [unowned self] in
-            self.mainViewModel.subViewSubject.send(.iCloud)
-          }
-        ),
-        .init(
-          icon: UIImage(systemName: "externaldrive.badge.timemachine")!,
-          text: "软件备份",
-          accessoryType: .disclosureIndicator,
-          navigationAction: { [unowned self] in
-            self.mainViewModel.subViewSubject.send(.backup)
-          }
-        ),
-      ]),
-      .init(title: "RIME", items: [
-        .init(
-          icon: UIImage(systemName: "r.square")!,
-          text: "RIME",
-          accessoryType: .disclosureIndicator,
-          navigationAction: { [unowned self] in
-            self.mainViewModel.subViewSubject.send(.rime)
-          }
-        ),
-      ]),
-      .init(title: "关于", items: [
-        .init(
-          icon: UIImage(systemName: "info.circle")!,
-          text: "关于",
-          accessoryType: .disclosureIndicator,
-          navigationAction: { [unowned self] in
-            self.mainViewModel.subViewSubject.send(.about)
-          }
-        ),
-      ]),
-    ]
-    return sections
-  }()
+  /// 首页。快捷按钮要一直放在最前面，见 reloadFavoriteButton
+  public lazy var sections: [SettingSectionModel] = [
+    SettingSectionModel(items: [
+      row(.skin, "皮肤", "paintbrush.fill", .systemPink) { SkinStore.current.flatMap { try? SkinStore.load($0).name } ?? "原版" },
+      row(.font, "按键字体", "textformat", .systemGray) { KeyboardFonts.title(KeyboardFonts.active) },
+      row(.feedback, "按键音与震动", "speaker.wave.2.fill", .systemRed),
+    ]),
+    SettingSectionModel(items: [
+      row(.keyboardLayout, "键盘布局", "keyboard", .systemGray) { HamsterAppDependencyContainer.shared.keyboardSettingsViewModel.useKeyboardType?.label ?? "" },
+      row(.toolbarItems, "工具栏", "square.grid.2x2.fill", .systemBlue),
+      row(.keyboardSettings, "按键与符号", "slider.horizontal.3", .systemGray),
+    ]),
+    SettingSectionModel(items: [
+      row(.inputSchema, "输入方案", "character.book.closed.fill", .systemOrange) { HamsterAppDependencyContainer.shared.rimeContext.currentSchema?.schemaName ?? "" },
+      row(.keyCorrection, "纠错与手写", "hand.tap.fill", .systemGreen),
+      row(.languageModel, "语言模型", "text.badge.checkmark", .systemPurple),
+      row(.assistant, "翻译与语音", "mic.fill", .systemBlue),
+    ]),
+    SettingSectionModel(items: [
+      row(.mcp, "MCP", "point.3.connected.trianglepath.dotted", .systemIndigo) { AssistantSettings.mcpEnabled ? "开" : "关" },
+      row(.autoUpdate, "自动更新", "arrow.triangle.2.circlepath", .systemGreen),
+      row(.backup, "备份", "externaldrive.fill", .systemGray),
+      row(.advanced, "高级", "gearshape.2.fill", .systemGray),
+    ]),
+    SettingSectionModel(items: [
+      row(.about, "关于", "info.circle.fill", .systemBlue),
+    ]),
+  ]
+
+  private func row(_ page: SettingsSubView, _ title: String, _ symbol: String, _ color: UIColor, value: @escaping () -> String = { "" }) -> SettingItemModel {
+    SettingItemModel(
+      icon: .settingsIcon(symbol, color),
+      text: title,
+      accessoryType: .disclosureIndicator,
+      navigationLinkLabel: value,
+      navigationAction: { [unowned self] in mainViewModel.subViewSubject.send(page) }
+    )
+  }
 }
 
 extension SettingsViewModel {

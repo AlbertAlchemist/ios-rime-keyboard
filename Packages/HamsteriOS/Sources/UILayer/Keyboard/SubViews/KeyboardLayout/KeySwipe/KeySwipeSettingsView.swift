@@ -42,7 +42,7 @@ class KeySwipeSettingsView: NibLessView {
   }
 
   func setupView() {
-    backgroundColor = .secondarySystemBackground
+    backgroundColor = .systemGroupedBackground
     addSubview(tableView)
     NSLayoutConstraint.activate([
       tableView.topAnchor.constraint(equalTo: topAnchor),

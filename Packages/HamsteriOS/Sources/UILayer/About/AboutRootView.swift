@@ -123,7 +123,7 @@ class AboutRootView: NibLessView {
 
   @objc func copyAppVersion() {
     UIPasteboard.general.string = AppInfo.appVersion
-    ProgressHUD.success("复制成功", interaction: false, delay: 1.5)
+    ProgressHUD.success("已复制", interaction: false, delay: 1.5)
   }
 }
 
@@ -167,9 +167,5 @@ extension AboutRootView: UITableViewDataSource {
       cell.updateWithSettingItem(setting)
     }
     return cell
-  }
-
-  func tableView(_ tableView: UITableView, titleForFooterInSection section: Int) -> String? {
-    aboutViewModel.settingItems[section].footer
   }
 }

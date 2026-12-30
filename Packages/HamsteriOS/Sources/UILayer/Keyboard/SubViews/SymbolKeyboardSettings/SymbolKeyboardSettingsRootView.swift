@@ -45,11 +45,11 @@ extension SymbolKeyboardSettingsRootView: UITableViewDataSource, UITableViewDele
   }
 
   func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
-    1
+    keyboardSettingsViewModel.symbolKeyboardSettings[section].items.count
   }
 
   func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
-    let settingItem = keyboardSettingsViewModel.symbolKeyboardSettings[indexPath.section]
+    let settingItem = keyboardSettingsViewModel.symbolKeyboardSettings[indexPath.section].items[indexPath.row]
     if settingItem.type == .button {
       let cell = tableView.dequeueReusableCell(withIdentifier: ButtonTableViewCell.identifier, for: indexPath)
       guard let cell = cell as? ButtonTableViewCell else { return cell }
@@ -61,12 +61,5 @@ extension SymbolKeyboardSettingsRootView: UITableViewDataSource, UITableViewDele
     guard let cell = cell as? ToggleTableViewCell else { return cell }
     cell.updateWithSettingItem(settingItem)
     return cell
-  }
-
-  func tableView(_ tableView: UITableView, titleForFooterInSection section: Int) -> String? {
-//    if section == 0 {
-//      return KeyboardSettingsViewModel.symbolKeyboardRemark
-//    }
-    return nil
   }
 }

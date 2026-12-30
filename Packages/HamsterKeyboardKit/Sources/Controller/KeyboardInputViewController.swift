@@ -150,7 +150,15 @@ open class KeyboardInputViewController: UIInputViewController, KeyboardControlle
   private var lastInputDate = Date.distantPast
   private var styleTask: Task<Void, Never>?
 
+  /// 「外观」选了浅色或深色，就不跟着系统
+  func applyAppearanceMode() {
+    let mode = AppearanceMode.current
+    overrideUserInterfaceStyle = mode.style
+    keyboardContext.traitCollection = mode.applied(to: traitCollection)
+  }
+
   func applySavedStyle() {
+    applyAppearanceMode()
     if baseConfiguration == nil { baseConfiguration = keyboardContext.hamsterConfiguration }
     SkinStore.activate()
     keyboardContext.hamsterConfiguration = LiveStyle.apply(LiveStyle.saved, to: baseConfiguration, skin: Skin.current)

@@ -788,9 +788,8 @@ extension KeyboardContext {
     if textInputMode != controller.textInputMode {
       textInputMode = controller.textInputMode
     }
-    if traitCollection != controller.traitCollection {
-      traitCollection = controller.traitCollection
-    }
+    let traits = AppearanceMode.current.applied(to: controller.traitCollection)
+    if traitCollection != traits { traitCollection = traits }
   }
 
   func syncAfterLayout(with controller: KeyboardInputViewController) {

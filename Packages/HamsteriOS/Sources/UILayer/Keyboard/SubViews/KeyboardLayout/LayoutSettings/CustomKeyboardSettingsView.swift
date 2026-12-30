@@ -37,9 +37,11 @@ class CustomKeyboardSettingsView: NibLessCollectionView {
 }
 
 extension CustomKeyboardSettingsView {
-  func cellRegistration() -> UICollectionView.CellRegistration<KeyboardLayoutCell, KeyboardType> {
+  func cellRegistration() -> UICollectionView.CellRegistration<UICollectionViewListCell, KeyboardType> {
     UICollectionView.CellRegistration { cell, _, item in
-      cell.label.text = item.label
+      var configuration = cell.defaultContentConfiguration()
+      configuration.text = item.label
+      cell.contentConfiguration = configuration
     }
   }
 

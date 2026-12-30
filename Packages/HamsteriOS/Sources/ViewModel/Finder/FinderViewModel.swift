@@ -17,7 +17,6 @@ public enum FinderSegmentAction {
   case settings
   case appFiles
   case appGroupFiles
-  case iCloudFiles
 }
 
 public class FinderViewModel: ObservableObject {
@@ -43,10 +42,6 @@ public class FinderViewModel: ObservableObject {
 
   private let conformSubject = PassthroughSubject<Conform, Never>()
 
-  public var enableAppleCloud: Bool {
-    configuration.general?.enableAppleCloud ?? false
-  }
-
   var regexOnCopyAppGroupDictFile: [String] {
     configuration.rime?.regexOnCopyAppGroupDictFile ?? ["^.*[.]userdb.*$", "^.*[.]txt$"]
   }
@@ -63,7 +58,7 @@ public class FinderViewModel: ObservableObject {
 
   lazy var settingItems: [SettingItemModel] = [
     .init(
-      text: "文本编辑器: 自动换行",
+      text: "编辑时自动换行",
       type: .toggle,
       toggleValue: { [unowned self] in textEditorLineWrappingEnabled },
       toggleHandled: { [unowned self] in
@@ -71,7 +66,8 @@ public class FinderViewModel: ObservableObject {
       }
     ),
     .init(
-      text: "拷贝键盘词库文件至应用",
+      text: "把键盘词库拷到应用",
+      type: .button,
       buttonAction: { [unowned self] in
         Task {
           try await copyAppGroupDictFileToAppDocument()
@@ -79,7 +75,9 @@ public class FinderViewModel: ObservableObject {
       }
     ),
     .init(
-      text: "使用键盘文件覆盖应用文件",
+      text: "用键盘文件覆盖应用文件",
+      textTintColor: .systemRed,
+      type: .button,
       buttonAction: { [unowned self] in
         overrideDirectoryConform { [unowned self] in
           Task {
@@ -102,8 +100,6 @@ public class FinderViewModel: ObservableObject {
       segmentActionSubject.send(.appFiles)
     case 2:
       segmentActionSubject.send(.appGroupFiles)
-    case 3:
-      segmentActionSubject.send(.iCloudFiles)
     default:
       return
     }
@@ -114,11 +110,11 @@ public class FinderViewModel: ObservableObject {
   }
 
   public func deleteFileConform(completion: @escaping () -> Void) {
-    conformSubject.send(Conform(title: "是否删除？", message: "文件删除后无法恢复，确认删除？", okAction: completion))
+    conformSubject.send(Conform(title: "删除这个文件？", message: "不能恢复。", okTitle: "删除", okAction: completion))
   }
 
   public func overrideDirectoryConform(completion: @escaping () -> Void) {
-    conformSubject.send(Conform(title: "是否覆盖？", message: "覆盖后应用文件无法恢复，确认覆盖？", okAction: completion))
+    conformSubject.send(Conform(title: "覆盖应用文件？", message: "应用里的方案文件会被换掉，不能恢复。", okTitle: "覆盖", okAction: completion))
   }
 
   /// 拷贝 AppGroup 下词库文件至应用沙盒目录
@@ -129,7 +125,7 @@ public class FinderViewModel: ObservableObject {
     } catch {
       throw error
     }
-    await ProgressHUD.success("拷贝词库成功", delay: 1.5)
+    await ProgressHUD.success("拷贝好了", delay: 1.5)
   }
 
   /// 使用键盘文件覆盖应用沙盒文件
@@ -142,6 +138,6 @@ public class FinderViewModel: ObservableObject {
     } catch {
       throw error
     }
-    await ProgressHUD.success("完成", delay: 1.5)
+    await ProgressHUD.success("覆盖好了", delay: 1.5)
   }
 }

@@ -256,24 +256,19 @@ extension InputSchemaViewModel {
   func inputSchemaMenus() -> UIMenu {
     let barButtonMenu = UIMenu(title: "", children: [
       UIAction(
-        title: "导入方案",
+        title: "从文件导入",
         image: UIImage(systemName: "square.and.arrow.down"),
         handler: { [unowned self] _ in self.presentDocumentPickerSubject.send(.documentPicker) }
       ),
       UIAction(
-        title: "方案下载",
-        image: UIImage(systemName: "icloud.and.arrow.down"),
+        title: "下载方案",
+        image: UIImage(systemName: "arrow.down.circle"),
         handler: { [unowned self] _ in self.presentDocumentPickerSubject.send(.remoteInputSchema) }
       ),
       UIAction(
         title: "下载语法模型",
         image: UIImage(systemName: "arrow.down.doc"),
         handler: { [unowned self] _ in self.presentDocumentPickerSubject.send(.remoteGrammarModel) }
-      ),
-      UIAction(
-        title: "共享方案库",
-        image: UIImage(systemName: "globe"),
-        handler: { [unowned self] _ in self.presentDocumentPickerSubject.send(.downloadCloudInputSchema) }
       ),
     ])
     return barButtonMenu
@@ -371,7 +366,7 @@ extension InputSchemaViewModel {
         into: FileManager.sandboxUserDataDirectory,
         fileName: fileName
       )
-      ProgressHUD.success("下载成功，请重新部署生效", interaction: false, delay: 2)
+      ProgressHUD.success("下载好了，请重新部署", interaction: false, delay: 2)
     } catch RemoteResourceDownloadService.DownloadError.cancelled {
       Logger.statistics.info("remote grammar model download cancelled: \(item.name)")
       ProgressHUD.banner("提示", "已取消下载", delay: 1.5)
@@ -399,7 +394,7 @@ extension InputSchemaViewModel {
       rimeContext.appendSelectSchema(schema)
     } else {
       if selectSchemas.count == 1 {
-        throw "需要保留至少一个输入方案。"
+        throw "至少要留一个输入方案"
       }
       rimeContext.removeSelectSchema(schema)
     }
@@ -431,7 +426,7 @@ extension InputSchemaViewModel {
       await ProgressHUD.success("导入成功", interaction: false, delay: 1.5)
     } catch {
       Logger.statistics.debug("zip \(error)")
-      await ProgressHUD.failed("导入Zip文件失败, \(error.localizedDescription)")
+      await ProgressHUD.failed("导入失败：\(error.localizedDescription)")
     }
     try? FileManager.default.removeItem(at: fileURL)
   }

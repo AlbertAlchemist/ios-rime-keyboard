@@ -22,7 +22,7 @@ class SymbolKeyboardSettingsViewController: NibLessViewController {
 
 extension SymbolKeyboardSettingsViewController {
   override func loadView() {
-    title = "符号键盘设置"
+    title = "分类符号键盘"
     view = SymbolKeyboardSettingsRootView(keyboardSettingsViewModel: keyboardSettingsViewModel)
   }
 }

@@ -20,39 +20,11 @@ final class SkinViewController: UIHostingController<SkinListView> {
   required init?(coder: NSCoder) { fatalError() }
 }
 
-/// 现在的样子，深浅各一张
-struct KeyboardPicture: View {
-  /// 变了就重画
-  var version: Int
-  @State private var isDark = UITraitCollection.current.userInterfaceStyle == .dark
-  @State private var image: UIImage?
-
-  var body: some View {
-    VStack(spacing: 10) {
-      if let image = image {
-        Image(uiImage: image).resizable().scaledToFit().clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous)).accessibilityLabel("键盘现在的样子")
-      } else {
-        ProgressView().frame(maxWidth: .infinity, minHeight: 200)
-      }
-      Picker("预览", selection: $isDark) {
-        Text("浅色").tag(false)
-        Text("深色").tag(true)
-      }
-      .pickerStyle(.segmented)
-    }
-    .padding(.vertical, 6)
-    .task(id: "\(version)\(isDark)") {
-      // 连着改的时候只画最后一次
-      if image != nil { try? await Task.sleep(nanoseconds: 250_000_000) }
-      if !Task.isCancelled { image = KeyboardSnapshot.image(dark: isDark) }
-    }
-  }
-}
-
 struct SkinListView: View {
   var open: (String) -> Void = { _ in }
   @State private var ids = SkinStore.list()
   @State private var current = SkinStore.current
+  @State private var mode = AppearanceMode.current
   @State private var version = 0
   @State private var isVisible = false
   @State private var request: ImageRequest?
@@ -61,32 +33,42 @@ struct SkinListView: View {
   @State private var sample = ""
 
   var body: some View {
-    Form {
+    List {
+      Section { KeyboardPicture(version: version) }
+
       Section {
-        KeyboardPicture(version: version)
-        TextField("点这里弹出键盘，试试手感", text: $sample)
-      } footer: {
-        Text("键盘最下面放地球和话筒的一条由系统画，皮肤盖不到。")
+        TextField("试打", text: $sample)
+        Picker("外观", selection: $mode) {
+          ForEach(AppearanceMode.allCases) { Label($0.title, systemImage: $0.symbol).tag($0) }
+        }
+        .pickerStyle(.menu)
+        .onChange(of: mode) {
+          guard $0 != AppearanceMode.current else { return }
+          AppearanceMode.current = $0
+          version += 1
+          AppearanceSignal.post()
+        }
       }
 
       Section {
-        row(nil, "原版")
+        ChoiceRow(title: "原版", isChosen: current == nil) { attempt { try SkinStore.use(nil) } }
         ForEach(ids, id: \.self) { id in
-          row(id, (try? SkinStore.load(id).name) ?? id)
+          ChoiceRow(title: (try? SkinStore.load(id).name) ?? id, isChosen: current == id, info: { open(id) }) { attempt { try SkinStore.use(id) } }
             .swipeActions { Button("删除", role: .destructive) { removing = id } }
         }
-        if !problem.isEmpty { Text(problem).font(.footnote).foregroundColor(.red) }
-      } header: {
-        Text("皮肤")
       }
 
-      Section {
-        Button("用照片做一个") {
-          request = ImageRequest(ratio: SkinStarter.ratio) { image in make { try SkinStarter.save(image, as: $0) } }
-        }
-        Button("从空白开始") { make { try SkinStore.save(Skin(name: $0), as: $0) } }
-      } footer: {
-        Text("也可以让电脑上的 AI 来做：打开「MCP」，告诉它想要什么样子。改动马上生效，不用重装 App。")
+      Section { PageRow(title: "键盘配色", value: KeyboardColors.isOn ? "开" : "关", page: .colorSchema) }
+    }
+    .toolbar {
+      ToolbarItem(placement: .navigationBarTrailing) {
+        Menu {
+          Button {
+            request = ImageRequest(ratio: SkinStarter.ratio) { image in make { try SkinStarter.save(image, as: $0) } }
+          } label: { Label("用照片做", systemImage: "photo") }
+          Button { make { try SkinStore.save(Skin(name: $0), as: $0) } } label: { Label("从空白开始", systemImage: "square.dashed") }
+        } label: { Image(systemName: "plus") }
+          .accessibilityLabel("新皮肤")
       }
     }
     .sheet(item: $request) { ImagePickingView(request: $0).ignoresSafeArea() }
@@ -96,6 +78,7 @@ struct SkinListView: View {
     }
     .onDisappear { isVisible = false }
     .onReceive(NotificationCenter.default.publisher(for: AppearanceSignal.received)) { _ in if isVisible { refresh() } }
+    .problemAlert("没能完成", $problem)
     .alert("删除这个皮肤？", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } })) {
       Button("删除", role: .destructive) {
         if let id = removing { attempt { try SkinStore.remove(id) } }
@@ -103,21 +86,6 @@ struct SkinListView: View {
       Button("取消", role: .cancel) {}
     } message: {
       Text("里面的图片和设置都会删掉，不能恢复。")
-    }
-  }
-
-  private func row(_ id: String?, _ title: String) -> some View {
-    HStack {
-      Button { attempt { try SkinStore.use(id) } } label: {
-        HStack {
-          Image(systemName: current == id ? "checkmark.circle.fill" : "circle").foregroundColor(current == id ? .accentColor : .secondary)
-          Text(title).foregroundColor(.primary)
-          Spacer()
-        }
-        .contentShape(Rectangle())
-      }
-      .buttonStyle(.borderless)
-      if let id = id { Button("编辑") { open(id) }.buttonStyle(.borderless) }
     }
   }
 
@@ -141,6 +109,7 @@ struct SkinListView: View {
   private func refresh() {
     ids = SkinStore.list()
     current = SkinStore.current
+    mode = AppearanceMode.current
     KeyFont.shared.refresh()
     version += 1
   }

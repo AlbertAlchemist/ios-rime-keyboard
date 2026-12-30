@@ -23,9 +23,13 @@ public class ButtonTableViewCell: NibLessTableViewCell {
   }
 
   lazy var buttonView: UIButton = {
-    let button = UIButton(type: .roundedRect)
-    let interaction = UIContextMenuInteraction(delegate: self)
-    button.addInteraction(interaction)
+    let button = UIButton(type: .system)
+    button.contentHorizontalAlignment = .leading
+    button.titleLabel?.font = .preferredFont(forTextStyle: .body)
+    button.titleLabel?.adjustsFontForContentSizeCategory = true
+    button.addTarget(self, action: #selector(buttonHandled), for: .touchUpInside)
+    button.addInteraction(UIContextMenuInteraction(delegate: self))
+    button.translatesAutoresizingMaskIntoConstraints = false
     return button
   }()
 
@@ -43,12 +47,6 @@ public class ButtonTableViewCell: NibLessTableViewCell {
 
   // MARK: - methods
 
-  override public func prepareForReuse() {
-    super.prepareForReuse()
-
-    buttonView.titleLabel?.tintColor = nil
-  }
-
   func updateWithSettingItem(_ item: SettingItemModel) {
     guard settingItem != item else { return }
     self.settingItem = item
@@ -56,24 +54,24 @@ public class ButtonTableViewCell: NibLessTableViewCell {
   }
 
   override public func updateConfiguration(using state: UICellConfigurationState) {
+    super.updateConfiguration(using: state)
+
     buttonView.setTitle(state.settingItemModel?.text, for: .normal)
-    buttonView.titleLabel?.font = UIFont.preferredFont(forTextStyle: .headline)
-    if let textTintColor = state.settingItemModel?.textTintColor {
-      buttonView.titleLabel?.tintColor = textTintColor
-    }
-    buttonView.addTarget(self, action: #selector(buttonHandled), for: .touchUpInside)
+    // 没指定颜色时传 nil，跟随应用的主色
+    buttonView.tintColor = state.settingItemModel?.textTintColor
   }
 
   func setupButtonView() {
+    // 点按由按钮自己处理，行本身不变灰
+    selectionStyle = .none
     contentView.addSubview(buttonView)
-    buttonView.fillSuperview()
-//    buttonView.translatesAutoresizingMaskIntoConstraints = false
-//    NSLayoutConstraint.activate([
-//      buttonView.topAnchor.constraint(equalToSystemSpacingBelow: contentView.topAnchor, multiplier: 1.0),
-//      contentView.bottomAnchor.constraint(equalToSystemSpacingBelow: buttonView.bottomAnchor, multiplier: 1.0),
-//      buttonView.leadingAnchor.constraint(equalTo: contentView.leadingAnchor),
-//      buttonView.trailingAnchor.constraint(equalTo: contentView.trailingAnchor),
-//    ])
+    keepStandardRowHeight()
+    NSLayoutConstraint.activate([
+      buttonView.topAnchor.constraint(equalTo: contentView.topAnchor),
+      buttonView.bottomAnchor.constraint(equalTo: contentView.bottomAnchor),
+      buttonView.leadingAnchor.constraint(equalTo: contentView.layoutMarginsGuide.leadingAnchor),
+      buttonView.trailingAnchor.constraint(equalTo: contentView.layoutMarginsGuide.trailingAnchor),
+    ])
   }
 
   @objc func buttonHandled() {

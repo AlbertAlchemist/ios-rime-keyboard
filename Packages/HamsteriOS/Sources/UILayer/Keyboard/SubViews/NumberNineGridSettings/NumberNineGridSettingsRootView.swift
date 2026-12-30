@@ -19,7 +19,7 @@ class NumberNineGridSettingsRootView: NibLessView {
   lazy var settingsView: UIView = NumberNineGridSettingsView(keyboardSettingsViewModel: keyboardSettingsViewModel)
 
   lazy var symbolsView: UIView = SymbolEditorView(
-    headerTitle: "自定义数字九宫格左侧划动符号栏",
+    headerTitle: "左侧符号栏",
     getSymbols: { [unowned self] in keyboardSettingsViewModel.symbolsOfGridOfNumericKeyboard },
     symbolsDidSet: { [unowned self] in
       keyboardSettingsViewModel.symbolsOfGridOfNumericKeyboard = $0
@@ -35,6 +35,7 @@ class NumberNineGridSettingsRootView: NibLessView {
 
     super.init(frame: frame)
 
+    backgroundColor = .systemGroupedBackground
     combine()
   }
 
@@ -50,7 +51,13 @@ class NumberNineGridSettingsRootView: NibLessView {
   private func presentTabView(_ tabView: UIView) {
     subviews.forEach { $0.removeFromSuperview() }
     addSubview(tabView)
-    tabView.fillSuperview()
+    tabView.translatesAutoresizingMaskIntoConstraints = false
+    NSLayoutConstraint.activate([
+      tabView.topAnchor.constraint(equalTo: topAnchor),
+      tabView.bottomAnchor.constraint(equalTo: keyboardLayoutGuide.topAnchor),
+      tabView.leadingAnchor.constraint(equalTo: leadingAnchor),
+      tabView.trailingAnchor.constraint(equalTo: trailingAnchor),
+    ])
   }
 
   func combine() {

@@ -15,7 +15,7 @@ class ChineseStanderSystemKeyboardSettingsView: NibLessView {
   private var subscriptions = Set<AnyCancellable>()
 
   lazy var segmentedControl: UISegmentedControl = {
-    let tags = ["设置", "划动设置"]
+    let tags = ["按键", "划动"]
     let segmentedControl = UISegmentedControl(items: tags)
     segmentedControl.translatesAutoresizingMaskIntoConstraints = false
     segmentedControl.selectedSegmentIndex = 0
@@ -28,7 +28,7 @@ class ChineseStanderSystemKeyboardSettingsView: NibLessView {
 
   lazy var contentContainerView: UIView = {
     let view = UIView(frame: .zero)
-    view.backgroundColor = .secondarySystemBackground
+    view.backgroundColor = .systemGroupedBackground
     view.translatesAutoresizingMaskIntoConstraints = false
     return view
   }()
@@ -60,7 +60,7 @@ class ChineseStanderSystemKeyboardSettingsView: NibLessView {
 
     super.init(frame: .zero)
 
-    backgroundColor = .secondarySystemBackground
+    backgroundColor = .systemGroupedBackground
     setupView()
   }
 
@@ -162,11 +162,8 @@ extension ChineseStanderSystemKeyboardSettingsView: UITableViewDataSource {
   }
 
   func tableView(_ tableView: UITableView, titleForHeaderInSection section: Int) -> String? {
-    return keyboardSettingsViewModel.chineseStanderSystemKeyboardSettingsItems[section].title
-  }
-
-  func tableView(_ tableView: UITableView, titleForFooterInSection section: Int) -> String? {
-    return keyboardSettingsViewModel.chineseStanderSystemKeyboardSettingsItems[section].footer
+    let title = keyboardSettingsViewModel.chineseStanderSystemKeyboardSettingsItems[section].title
+    return title.isEmpty ? nil : title
   }
 }
 

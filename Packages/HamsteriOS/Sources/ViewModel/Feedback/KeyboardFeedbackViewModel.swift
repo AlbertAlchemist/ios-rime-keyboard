@@ -8,7 +8,6 @@
 import Combine
 import HamsterKeyboardKit
 import HamsterKit
-import HamsterUIKit
 import OSLog
 import UIKit
 
@@ -53,23 +52,45 @@ public class KeyboardFeedbackViewModel {
     }
   }
 
-  public let minimumHapticFeedbackIntensity: Int = 0
+  lazy var soundSetting = SettingItemModel(
+    text: "按键音",
+    type: .toggle,
+    toggleValue: { [unowned self] in enableKeySounds },
+    toggleHandled: { [unowned self] in enableKeySounds = $0 }
+  )
 
-  public let maximumHapticFeedbackIntensity: Int = 5
+  lazy var hapticSetting = SettingItemModel(
+    text: "按键震动",
+    type: .toggle,
+    toggleValue: { [unowned self] in enableHapticFeedback },
+    toggleHandled: { [unowned self] in
+      enableHapticFeedback = $0
+      hapticFeedbackStateSubject.send($0)
+    }
+  )
+
+  lazy var intensitySetting = SettingItemModel(
+    text: "强度",
+    type: .pullDown,
+    textValue: { [unowned self] in HapticIntensity(rawValue: hapticFeedbackIntensity)?.text ?? "" },
+    pullDownMenuActionsBuilder: { [unowned self] in
+      HapticIntensity.allCases.map { intensity in
+        UIAction(title: intensity.text, state: intensity.rawValue == hapticFeedbackIntensity ? .on : .off) { [unowned self] _ in
+          changeHaptic(intensity)
+        }
+      }
+    }
+  )
 
   // MARK: methods
 
   init() {}
 
-  @objc func changeHaptic(_ control: UIControl) {
-    if let control = control as? StepSlider {
-      Logger.statistics.debug("change haptic: \(control.index)")
-      hapticFeedbackIntensity = Int(control.index)
-    }
-  }
-
-  @objc func toggleAction(_ sender: UISwitch) {
-    enableHapticFeedback = sender.isOn
-    hapticFeedbackStateSubject.send(sender.isOn)
+  /// 选好后震一下，让人感觉到是哪一种
+  private func changeHaptic(_ intensity: HapticIntensity) {
+    Logger.statistics.debug("change haptic: \(intensity.rawValue)")
+    hapticFeedbackIntensity = intensity.rawValue
+    StandardHapticFeedbackEngine.shared.trigger(intensity.hapticFeedback())
+    hapticFeedbackStateSubject.send(true)
   }
 }

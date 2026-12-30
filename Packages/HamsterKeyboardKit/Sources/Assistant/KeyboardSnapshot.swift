@@ -31,7 +31,7 @@ public enum KeyboardSnapshot {
       format.scale = 2
       image = UIGraphicsImageRenderer(bounds: view.bounds, format: format).image { context in
         // 真机上键盘后面的灰底由系统画
-        (dark ? UIColor(white: 0.17, alpha: 1) : UIColor(red: 0.82, green: 0.83, blue: 0.86, alpha: 1)).setFill()
+        UIColor.keyboardBackdrop(dark: dark).setFill()
         context.fill(view.bounds)
         view.layer.render(in: context.cgContext)
       }
@@ -44,6 +44,9 @@ private final class SnapshotKeyboard: KeyboardInputViewController {
   var isDark = false
 
   override var hasFullAccess: Bool { false }
+
+  /// 要画哪一种由调用的人定
+  override func applyAppearanceMode() {}
 
   func prepareSnapshot() {
     keyboardContext.sync(with: self)

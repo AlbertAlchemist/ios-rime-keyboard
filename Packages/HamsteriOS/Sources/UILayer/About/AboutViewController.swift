@@ -7,7 +7,6 @@
 
 import Combine
 import HamsterUIKit
-import ProgressHUD
 import UIKit
 
 protocol AboutViewModelFactory {
@@ -50,9 +49,8 @@ class AboutViewController: NibLessViewController, UIDocumentPickerDelegate {
     aboutViewModel.restUISettingsPublished
       .receive(on: DispatchQueue.main)
       .sink { [unowned self] callback in
-        self.alertConfirm(alertTitle: "重置 UI 设置", message: "确认重置 UI 交互生成的设置吗？", confirmTitle: "确定", confirmCallback: {
+        self.alertConfirm(alertTitle: "重置界面设置？", message: "在应用里改过的键盘设置会恢复默认，配置文件里的不变。", confirmTitle: "重置", confirmCallback: {
           callback()
-          ProgressHUD.success("重置成功", interaction: false, delay: 1.5)
         })
       }
       .store(in: &subscriptions)

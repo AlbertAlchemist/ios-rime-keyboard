@@ -12,8 +12,9 @@ import UIKit
 final class SkinEditorViewController: UIHostingController<SkinEditorView> {
   init(id: String) {
     super.init(rootView: SkinEditorView(model: SkinEditor(id: id)))
-    title = "编辑皮肤"
+    title = rootView.model.skin.name ?? "皮肤"
     navigationItem.largeTitleDisplayMode = .never
+    rootView.leave = { [weak self] in self?.navigationController?.popViewController(animated: true) }
   }
 
   @available(*, unavailable)
@@ -25,7 +26,9 @@ final class SkinEditor: ObservableObject {
   let id: String
   @Published var skin = Skin() { didSet { if skin != oldValue { saveSoon() } } }
   @Published private(set) var version = 0
-  @Published private(set) var problem = ""
+  @Published var problem = ""
+  /// 正在看、正在改的是深色还是浅色
+  @Published var isDark = AppearanceMode.current.isDark ?? (UITraitCollection.current.userInterfaceStyle == .dark)
   private var text = ""
 
   init(id: String) {
@@ -63,6 +66,12 @@ final class SkinEditor: ObservableObject {
     } catch { problem = error.localizedDescription }
   }
 
+  /// 正好在等着存时删掉，别又写回来
+  func remove() throws {
+    saving?.cancel()
+    try SkinStore.remove(id)
+  }
+
   func add(_ image: UIImage, _ name: String, maxPixels: CGFloat) -> String? {
     do { return try SkinStore.add(image, to: id, name: name, maxPixels: maxPixels) } catch {
       problem = error.localizedDescription
@@ -73,51 +82,54 @@ final class SkinEditor: ObservableObject {
 
 struct SkinEditorView: View {
   @ObservedObject var model: SkinEditor
-  @State private var request: ImageRequest?
-  @State private var editsDark = false
+  var leave: () -> Void = {}
   @State private var sample = ""
-
-  private typealias ColorPath = WritableKeyPath<Skin.Colors, String?>
-  private static let mainColors: [(String, WritableKeyPath<Skin.Colors, String?>)] = [
-    ("字母键", \.key), ("功能键", \.functionKey), ("键上的字", \.text), ("功能键的字", \.functionText), ("候选字", \.candidate), ("底色", \.background),
-  ]
-  private static let otherColors: [(String, WritableKeyPath<Skin.Colors, String?>)] = [
-    ("字母键按下", \.keyPressed), ("功能键按下", \.functionKeyPressed), ("按下时的字", \.textPressed), ("划动的小字", \.swipeText), ("边框", \.border), ("阴影", \.shadow),
-    ("候选栏衬底", \.plate), ("工具栏图标", \.toolbarIcon), ("正在打的拼音", \.input), ("候选的注释", \.comment), ("第一个候选", \.firstCandidate), ("第一个候选的底", \.firstCandidateBackground),
-    ("放大气泡", \.bubble), ("气泡里的字", \.bubbleText),
-  ]
-  private static let keyTitles: KeyValuePairs = ["space": "空格", "backspace": "删除", "shift": "上档", "return": "换行", "globe": "地球", "emoji": "表情", "dismiss": "收起", "tab": "Tab", "back": "返回"]
-  private static let hapticTitles = ["none": "不震", "apple": "苹果键盘", "soft": "柔和", "light": "轻", "default": "干脆", "medium": "中", "heavy": "重", "custom": "自己调"]
+  @State private var asksToRemove = false
 
   var body: some View {
-    Form {
+    EditorPage(model: model) {
       Section {
-        if SkinStore.current == model.id {
-          KeyboardPicture(version: model.version)
-        } else {
-          Button("用上这个皮肤") { try? SkinStore.use(model.id); model.objectWillChange.send() }
+        TextField("试打", text: $sample)
+        HStack {
+          Text("名称")
+          TextField("名称", text: Binding(get: { model.skin.name ?? "" }, set: { model.skin.name = $0.isEmpty ? nil : $0 }))
+            .multilineTextAlignment(.trailing)
         }
-        TextField("点这里弹出键盘，边改边看", text: $sample)
-        TextField("名字", text: Binding(get: { model.skin.name ?? "" }, set: { model.skin.name = $0.isEmpty ? nil : $0 }))
-        if !model.problem.isEmpty { Text(model.problem).font(.footnote).foregroundColor(.red) }
       }
 
-      backgroundSection
-      colorSection
-      shapeSection
-      keySection
-      feelSection
-
       Section {
-        Picker("按键字体", selection: $model.skin.font) {
+        NavigationLink("背景") { BackgroundPage(model: model) }
+        NavigationLink("颜色") { ColorPage(model: model) }
+        NavigationLink("按键") { ShapePage(model: model) }
+        NavigationLink("单个键") { KeyListPage(model: model) }
+        Picker("字体", selection: $model.skin.font) {
           Text("不指定").tag(String?.none)
           ForEach(fonts, id: \.self) { Text(KeyboardFonts.title($0)).tag(String?.some($0)) }
         }
-      } footer: {
-        Text("在「按键字体」页自己选过的，以那里为准。\n\n文件在共享文件夹的 Skins/\(model.id) 里，工具栏、按键布局、划动也能写进皮肤，这些让 AI 用 MCP 改比较方便。")
+        .pickerStyle(.menu)
+        NavigationLink("手感") { FeelPage(model: model) }
       }
     }
-    .sheet(item: $request) { ImagePickingView(request: $0).ignoresSafeArea() }
+    .toolbar {
+      ToolbarItem(placement: .navigationBarTrailing) {
+        Menu {
+          Button(role: .destructive) { asksToRemove = true } label: { Label("删除皮肤", systemImage: "trash") }
+        } label: { Image(systemName: "ellipsis.circle") }
+          .accessibilityLabel("更多")
+      }
+    }
+    .alert("删除这个皮肤？", isPresented: $asksToRemove) {
+      Button("删除", role: .destructive) {
+        do {
+          try model.remove()
+          leave()
+        } catch { model.problem = error.localizedDescription }
+      }
+      Button("取消", role: .cancel) {}
+    } message: {
+      Text("里面的图片和设置都会删掉，不能恢复。")
+    }
+    .problemAlert("没能存上", $model.problem)
     .onAppear { model.reload() }
     .onChange(of: model.skin.font) { if let id = $0 { KeyFont.shared.download(id) } }
     .onReceive(NotificationCenter.default.publisher(for: AppearanceSignal.received)) { _ in
@@ -131,46 +143,93 @@ struct SkinEditorView: View {
     for id in [model.skin.font, KeyboardFonts.selected].compactMap({ $0 }) where !ids.contains(id) { ids.append(id) }
     return ids
   }
+}
 
-  // MARK: - 背景
+/// 每一页都一样：上面是键盘的样子，右上角切换深浅
+private struct EditorPage<Content: View>: View {
+  @ObservedObject var model: SkinEditor
+  @ViewBuilder let content: () -> Content
+
+  var body: some View {
+    List {
+      Section {
+        if SkinStore.current == model.id {
+          KeyboardPicture(version: model.version, dark: model.isDark)
+        } else {
+          Button("使用这个皮肤") {
+            do {
+              try SkinStore.use(model.id)
+              model.objectWillChange.send()
+            } catch { model.problem = error.localizedDescription }
+          }
+        }
+      }
+      content()
+    }
+    .toolbar {
+      ToolbarItem(placement: .navigationBarTrailing) {
+        Button { model.isDark.toggle() } label: { Image(systemName: model.isDark ? "moon.fill" : "sun.max") }
+          .accessibilityLabel(model.isDark ? "正在改深色" : "正在改浅色")
+      }
+    }
+  }
+}
+
+// MARK: - 背景
+
+private struct BackgroundPage: View {
+  @ObservedObject var model: SkinEditor
 
   private var background: Binding<Skin.Background> {
     Binding(get: { model.skin.background ?? .init() }, set: { model.skin.background = $0 == .init() ? nil : $0 })
   }
 
-  private var backgroundSection: some View {
-    Section("背景图") {
-      image("图片", background.image, ratio: SkinStarter.ratio, name: "background", maxPixels: 1400)
+  var body: some View {
+    EditorPage(model: model) {
+      Section {
+        ImageRow(model: model, title: "图片", name: background.image, ratio: SkinStarter.ratio, prefix: "background", maxPixels: 1400)
+        if background.wrappedValue.image != nil {
+          ImageRow(model: model, title: "深色时的图片", name: background.imageDark, ratio: SkinStarter.ratio, prefix: "background-dark", maxPixels: 1400)
+        }
+      }
       if background.wrappedValue.image != nil {
-        image("深色模式另用一张", background.imageDark, ratio: SkinStarter.ratio, name: "background-dark", maxPixels: 1400)
-        slider("图片浓淡", background.opacity, 0 ... 1, normal: 1)
-        slider("变亮 ↔ 变暗", background.dim, -1 ... 1, normal: 0)
+        Section {
+          ValueSlider(title: "浓淡", value: background.opacity, range: 0 ... 1, normal: 1)
+          ValueSlider(title: "明暗", value: background.dim, range: -1 ... 1, normal: 0, symbols: ("sun.max", "moon"))
+        }
       }
     }
+    .navigationTitle("背景")
+    .navigationBarTitleDisplayMode(.inline)
   }
+}
 
-  // MARK: - 颜色
+// MARK: - 颜色
 
-  private var colorSection: some View {
-    Section {
-      Picker("颜色", selection: $editsDark) {
-        Text("浅色").tag(false)
-        Text("深色").tag(true)
+private struct ColorPage: View {
+  @ObservedObject var model: SkinEditor
+
+  private static let groups: [(String, [(String, WritableKeyPath<Skin.Colors, String?>)])] = [
+    ("按键", [("字母键", \.key), ("功能键", \.functionKey), ("键上的字", \.text), ("功能键的字", \.functionText), ("划动的小字", \.swipeText), ("边框", \.border), ("阴影", \.shadow)]),
+    ("按下时", [("字母键", \.keyPressed), ("功能键", \.functionKeyPressed), ("键上的字", \.textPressed), ("放大气泡", \.bubble), ("气泡里的字", \.bubbleText)]),
+    ("候选栏", [("候选字", \.candidate), ("候选的注释", \.comment), ("第一个候选", \.firstCandidate), ("第一个候选的底", \.firstCandidateBackground), ("正在打的拼音", \.input), ("工具栏图标", \.toolbarIcon), ("衬底", \.plate)]),
+    ("键盘", [("底色", \.background)]),
+  ]
+
+  var body: some View {
+    EditorPage(model: model) {
+      ForEach(Self.groups, id: \.0) { group in
+        Section(group.0) {
+          ForEach(group.1, id: \.0) { ColorRow(title: $0.0, hex: color($0.1), isDark: model.isDark) }
+        }
       }
-      .pickerStyle(.segmented)
-      ForEach(Self.mainColors, id: \.0) { colorRow($0.0, color($0.1)) }
-      DisclosureGroup("更多颜色") {
-        ForEach(Self.otherColors, id: \.0) { colorRow($0.0, color($0.1)) }
-      }
-    } header: {
-      Text("颜色")
-    } footer: {
-      Text("深色里没设的，用浅色的；都没设就是原版。每种颜色都可以调透明度。")
     }
+    .navigationTitle(model.isDark ? "颜色（深色）" : "颜色（浅色）")
+    .navigationBarTitleDisplayMode(.inline)
   }
 
   private func color(_ path: WritableKeyPath<Skin.Colors, String?>) -> Binding<String?> {
-    let isDark = editsDark
+    let isDark = model.isDark
     return Binding(get: { (isDark ? model.skin.dark : model.skin.colors)?[keyPath: path] }, set: { value in
       var colors = (isDark ? model.skin.dark : model.skin.colors) ?? .init()
       colors[keyPath: path] = value
@@ -178,129 +237,232 @@ struct SkinEditorView: View {
       if isDark { model.skin.dark = result } else { model.skin.colors = result }
     })
   }
+}
 
-  private func colorRow(_ title: String, _ hex: Binding<String?>) -> some View {
-    HStack {
-      ColorPicker(title, selection: Binding(
-        get: { Color(Skin.color(hex.wrappedValue) ?? (editsDark ? UIColor(white: 0.4, alpha: 1) : .white)) },
-        set: { hex.wrappedValue = Skin.hex(UIColor($0)) }
-      ))
-      if hex.wrappedValue != nil {
-        Button { hex.wrappedValue = nil } label: { Image(systemName: "arrow.uturn.backward") }
-          .buttonStyle(.borderless).accessibilityLabel("\(title)改回原样")
-      }
-    }
-  }
+// MARK: - 按键
 
-  // MARK: - 形状和图片
+private struct ShapePage: View {
+  @ObservedObject var model: SkinEditor
 
-  private var keyImages: Binding<Skin.KeyImages> {
+  private var images: Binding<Skin.KeyImages> {
     Binding(get: { model.skin.keyImages ?? .init() }, set: { model.skin.keyImages = $0 == .init() ? nil : $0 })
   }
 
-  private var shapeSection: some View {
-    Section {
-      slider("圆角", $model.skin.cornerRadius, 0 ... 24, normal: 8)
-      slider("边框粗细", $model.skin.borderWidth, 0 ... 4, normal: 0)
-      image("字母键的图片", keyImages.key, ratio: 0.8, name: "key", maxPixels: 400)
-      image("功能键的图片", keyImages.function, ratio: 1.1, name: "function", maxPixels: 400)
-      image("空格的图片", keyImages.space, ratio: 4, name: "space", maxPixels: 800)
-      image("按下时的图片", keyImages.pressed, ratio: 0.8, name: "pressed", maxPixels: 400)
-    } header: {
-      Text("按键")
+  var body: some View {
+    EditorPage(model: model) {
+      Section {
+        ValueSlider(title: "圆角", value: $model.skin.cornerRadius, range: 0 ... 24, normal: 8, symbols: ("square", "circle"))
+        ValueSlider(title: "边框", value: $model.skin.borderWidth, range: 0 ... 4, normal: 0)
+      }
+      Section("图片") {
+        ImageRow(model: model, title: "字母键", name: images.key, ratio: 0.8, prefix: "key", maxPixels: 400)
+        ImageRow(model: model, title: "功能键", name: images.function, ratio: 1.1, prefix: "function", maxPixels: 400)
+        ImageRow(model: model, title: "空格", name: images.space, ratio: 4, prefix: "space", maxPixels: 800)
+        ImageRow(model: model, title: "按下时", name: images.pressed, ratio: 0.8, prefix: "pressed", maxPixels: 400)
+      }
     }
+    .navigationTitle("按键")
+    .navigationBarTitleDisplayMode(.inline)
   }
+}
 
-  private var keySection: some View {
-    Section {
-      ForEach((model.skin.keys ?? [:]).keys.sorted(), id: \.self) { name in
-        DisclosureGroup(keyTitle(name)) {
-          image("图片", key(name).image, ratio: name == "space" ? 4 : 0.8, name: "key-custom", maxPixels: name == "space" ? 800 : 400)
-          colorRow("颜色", key(name).color)
-          colorRow("字的颜色", key(name).textColor)
-          Toggle("不显示原来的字", isOn: Binding(get: { key(name).wrappedValue.hidesText ?? false }, set: { key(name).wrappedValue.hidesText = $0 ? true : nil }))
-          Button("恢复这个键", role: .destructive) {
-            model.skin.keys?[name] = nil
-            if model.skin.keys?.isEmpty == true { model.skin.keys = nil }
+// MARK: - 单个键
+
+private struct KeyListPage: View {
+  @ObservedObject var model: SkinEditor
+
+  private static let titles: KeyValuePairs = ["space": "空格", "backspace": "删除", "shift": "上档", "return": "换行", "globe": "地球", "emoji": "表情", "dismiss": "收起", "tab": "Tab", "back": "返回"]
+  private var names: [String] { (model.skin.keys ?? [:]).keys.sorted() }
+
+  static func title(_ name: String) -> String { titles.first { $0.key == name }?.value ?? name.uppercased() }
+
+  var body: some View {
+    EditorPage(model: model) {
+      Section {
+        ForEach(names, id: \.self) { name in NavigationLink(Self.title(name)) { KeyPage(model: model, name: name) } }
+        Menu {
+          Menu("字母") {
+            ForEach("abcdefghijklmnopqrstuvwxyz".map(String.init), id: \.self) { name in Button(name.uppercased()) { add(name) } }
           }
-        }
+          ForEach(Array(Self.titles), id: \.key) { item in Button(item.value) { add(item.key) } }
+        } label: { Label("添加", systemImage: "plus") }
       }
-      Menu("单独改一个键") {
-        Menu("字母") {
-          ForEach("abcdefghijklmnopqrstuvwxyz".map(String.init), id: \.self) { name in Button(name.uppercased()) { add(name) } }
-        }
-        ForEach(Array(Self.keyTitles), id: \.key) { item in Button(item.value) { add(item.key) } }
-      }
-    } header: {
-      Text("单个键")
     }
-  }
-
-  private func keyTitle(_ name: String) -> String { Self.keyTitles.first { $0.key == name }?.value ?? name.uppercased() }
-
-  private func key(_ name: String) -> Binding<Skin.Key> {
-    Binding(get: { model.skin.keys?[name] ?? .init() }, set: { model.skin.keys?[name] = $0 })
+    .navigationTitle("单个键")
+    .navigationBarTitleDisplayMode(.inline)
   }
 
   private func add(_ name: String) {
     guard model.skin.keys?[name] == nil else { return }
     model.skin.keys = (model.skin.keys ?? [:]).merging([name: .init()]) { old, _ in old }
   }
+}
 
-  // MARK: - 手感
+private struct KeyPage: View {
+  @ObservedObject var model: SkinEditor
+  let name: String
+  @State private var asksToReset = false
+  @Environment(\.dismiss) private var dismiss
+
+  private var key: Binding<Skin.Key> {
+    Binding(get: { model.skin.keys?[name] ?? .init() }, set: { if model.skin.keys?[name] != nil { model.skin.keys?[name] = $0 } })
+  }
+
+  var body: some View {
+    EditorPage(model: model) {
+      Section {
+        ImageRow(model: model, title: "图片", name: key.image, ratio: name == "space" ? 4 : 0.8, prefix: "key-custom", maxPixels: name == "space" ? 800 : 400)
+        ColorRow(title: "颜色", hex: key.color, isDark: model.isDark)
+        ColorRow(title: "字的颜色", hex: key.textColor, isDark: model.isDark)
+        Toggle("隐藏原来的字", isOn: Binding(get: { key.wrappedValue.hidesText ?? false }, set: { key.wrappedValue.hidesText = $0 ? true : nil }))
+      }
+      Section { Button("恢复这个键", role: .destructive) { asksToReset = true } }
+    }
+    .navigationTitle(KeyListPage.title(name))
+    .navigationBarTitleDisplayMode(.inline)
+    .confirmationDialog("恢复这个键？", isPresented: $asksToReset, titleVisibility: .visible) {
+      Button("恢复", role: .destructive) {
+        dismiss()
+        model.skin.keys?[name] = nil
+        if model.skin.keys?.isEmpty == true { model.skin.keys = nil }
+      }
+    }
+  }
+}
+
+// MARK: - 手感
+
+private struct FeelPage: View {
+  @ObservedObject var model: SkinEditor
+  private static let titles = ["none": "不震", "apple": "苹果键盘", "soft": "柔和", "light": "轻", "default": "干脆", "medium": "中", "heavy": "重", "custom": "自定"]
 
   private var haptics: Binding<Skin.Haptics> {
     Binding(get: { model.skin.haptics ?? .init() }, set: { model.skin.haptics = $0 == .init() ? nil : $0 })
   }
 
-  private var feelSection: some View {
-    Section {
-      Picker("震动", selection: haptics.style) {
-        Text("按 App 里的设置").tag(String?.none)
-        ForEach(Skin.Haptics.styles, id: \.self) { Text(Self.hapticTitles[$0] ?? $0).tag(String?.some($0)) }
+  var body: some View {
+    List {
+      Section("震动") {
+        ChoiceRow(title: "不指定", isChosen: haptics.wrappedValue.style == nil) { haptics.wrappedValue.style = nil }
+        ForEach(Skin.Haptics.styles, id: \.self) { style in
+          ChoiceRow(title: Self.titles[style] ?? style, isChosen: haptics.wrappedValue.style == style) {
+            haptics.wrappedValue.style = style
+            haptics.wrappedValue.play()
+          }
+        }
+        if let style = haptics.wrappedValue.style, ["apple", "custom"].contains(style) {
+          ValueSlider(title: "强弱", value: haptics.intensity, range: 0 ... 1, normal: 1)
+          if style == "custom" { ValueSlider(title: "清脆", value: haptics.sharpness, range: 0 ... 1, normal: 0.5) }
+          Button("试一下") { haptics.wrappedValue.play() }
+        }
       }
-      if let style = haptics.wrappedValue.style, ["apple", "custom"].contains(style) {
-        slider("强弱", haptics.intensity, 0 ... 1, normal: 1)
-        if style == "custom" { slider("沉闷 ↔ 清脆", haptics.sharpness, 0 ... 1, normal: 0.5) }
+      Section {
+        Picker("按键音", selection: $model.skin.sound) {
+          Text("不指定").tag(Bool?.none)
+          Text("开").tag(Bool?.some(true))
+          Text("关").tag(Bool?.some(false))
+        }
+        .pickerStyle(.menu)
       }
-      if haptics.wrappedValue.style != nil { Button("震一下试试") { haptics.wrappedValue.play() } }
-      Picker("按键音", selection: $model.skin.sound) {
-        Text("按 App 里的设置").tag(Bool?.none)
-        Text("开").tag(Bool?.some(true))
-        Text("关").tag(Bool?.some(false))
-      }
-    } header: {
-      Text("手感")
+    }
+    .navigationTitle("手感")
+    .navigationBarTitleDisplayMode(.inline)
+  }
+}
+
+// MARK: - 小部件
+
+/// 改过的才有「改回原样」
+private struct ResetButton<Value>: View {
+  let title: String
+  @Binding var value: Value?
+
+  var body: some View {
+    if value != nil {
+      Button { value = nil } label: { Image(systemName: "arrow.uturn.backward") }
+        .buttonStyle(.borderless).accessibilityLabel("\(title)改回原样")
     }
   }
+}
 
-  // MARK: - 小部件
+private struct ColorRow: View {
+  let title: String
+  @Binding var hex: String?
+  let isDark: Bool
 
-  private func slider(_ title: String, _ value: Binding<Double?>, _ range: ClosedRange<Double>, normal: Double) -> some View {
+  var body: some View {
     HStack {
-      Text(title).frame(width: 110, alignment: .leading)
-      Slider(value: Binding(get: { value.wrappedValue ?? normal }, set: { value.wrappedValue = ($0 * 100).rounded() / 100 }), in: range).accessibilityLabel(title)
-      Button { value.wrappedValue = nil } label: { Image(systemName: "arrow.uturn.backward") }
-        .buttonStyle(.borderless).opacity(value.wrappedValue == nil ? 0 : 1).disabled(value.wrappedValue == nil).accessibilityLabel("\(title)改回原样")
+      ColorPicker(title, selection: Binding(
+        get: { Color(Skin.color(hex) ?? (isDark ? UIColor(white: 0.4, alpha: 1) : .white)) },
+        set: { hex = Skin.hex(UIColor($0)) }
+      ))
+      ResetButton(title: title, value: $hex)
+    }
+  }
+}
+
+private struct ValueSlider: View {
+  let title: String
+  @Binding var value: Double?
+  let range: ClosedRange<Double>
+  let normal: Double
+  var symbols: (String, String)?
+
+  var body: some View {
+    HStack {
+      Text(title).frame(minWidth: 44, alignment: .leading)
+      Slider(value: Binding(get: { value ?? normal }, set: { value = ($0 * 100).rounded() / 100 }), in: range) {
+        Text(title)
+      } minimumValueLabel: {
+        icon(symbols?.0)
+      } maximumValueLabel: {
+        icon(symbols?.1)
+      }
+      ResetButton(title: title, value: $value)
     }
   }
 
-  private func image(_ title: String, _ name: Binding<String?>, ratio: CGFloat, name prefix: String, maxPixels: CGFloat) -> some View {
+  @ViewBuilder private func icon(_ name: String?) -> some View {
+    if let name = name { Image(systemName: name).font(.footnote).foregroundColor(.secondary) }
+  }
+}
+
+private struct ImageRow: View {
+  let model: SkinEditor
+  let title: String
+  @Binding var name: String?
+  let ratio: CGFloat
+  let prefix: String
+  let maxPixels: CGFloat
+  @State private var request: ImageRequest?
+
+  var body: some View {
     HStack {
       Text(title)
       Spacer()
-      if let file = name.wrappedValue {
-        if let picture = Skin.image(file, in: SkinStore.folder(model.id), maxPixels: 160) {
-          Image(uiImage: picture).resizable().scaledToFit().frame(height: 34).clipShape(RoundedRectangle(cornerRadius: 5))
+      if let file = name {
+        Menu {
+          Button(action: pick) { Label("换一张", systemImage: "photo") }
+          Button(role: .destructive) { name = nil } label: { Label("移除", systemImage: "trash") }
+        } label: {
+          if let picture = Skin.image(file, in: SkinStore.folder(model.id), maxPixels: 160) {
+            Image(uiImage: picture).resizable().scaledToFit().frame(height: 34).clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
+          } else {
+            Image(systemName: "photo")
+          }
         }
-        Button("去掉") { name.wrappedValue = nil }.buttonStyle(.borderless).foregroundColor(.red)
+        .accessibilityLabel("\(title)：换或移除")
+      } else {
+        Button(action: pick) { Image(systemName: "plus.circle.fill").font(.title3) }.buttonStyle(.borderless).accessibilityLabel("给\(title)选图")
       }
-      Button(name.wrappedValue == nil ? "选图" : "换") {
-        request = ImageRequest(ratio: ratio) { image in
-          if let file = model.add(image, prefix, maxPixels: maxPixels) { name.wrappedValue = file }
-        }
-      }
-      .buttonStyle(.borderless)
+    }
+    .frame(minHeight: 34)
+    .sheet(item: $request) { ImagePickingView(request: $0).ignoresSafeArea() }
+  }
+
+  private func pick() {
+    request = ImageRequest(ratio: ratio) { image in
+      if let file = model.add(image, prefix, maxPixels: maxPixels) { name = file }
     }
   }
 }

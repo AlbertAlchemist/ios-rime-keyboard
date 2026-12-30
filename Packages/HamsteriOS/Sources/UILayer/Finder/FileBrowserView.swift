@@ -18,9 +18,8 @@ class FileBrowserView: NibLessView {
   let fileBrowserViewModel: FileBrowserViewModel
 
   let tableView: UITableView = {
-    let tableView = UITableView(frame: .zero, style: .plain)
+    let tableView = UITableView(frame: .zero, style: .insetGrouped)
     tableView.register(FinderViewCell.self, forCellReuseIdentifier: FinderViewCell.identifier)
-    tableView.rowHeight = 60
     return tableView
   }()
 
@@ -111,10 +110,11 @@ extension FileBrowserView: UITableViewDelegate {
     guard fileBrowserViewModel.enableEditorState else { return nil }
     let fileInfo = fileBrowserViewModel.files[indexPath.row]
 
-    let deleteAction = UIContextualAction(style: .destructive, title: "删除") { [unowned self] _, _, _ in
+    let deleteAction = UIContextualAction(style: .destructive, title: "删除") { [unowned self] _, _, completion in
       self.finderViewModel.deleteFileConform { [unowned self] in
         self.fileBrowserViewModel.deleteFile(fileInfo: fileInfo)
       }
+      completion(false)
     }
 
     return UISwipeActionsConfiguration(actions: [deleteAction])

@@ -178,7 +178,7 @@ class CreateInputSchemaRootView: NibLessView {
   }
 
   override func setupAppearance() {
-    backgroundColor = .secondarySystemBackground
+    backgroundColor = .systemGroupedBackground
   }
 
   func combine() {

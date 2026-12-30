@@ -201,7 +201,7 @@ class RemoteResourceEditorViewController: NibLessViewController {
 
   override func loadView() {
     let container = UIView(frame: .zero)
-    container.backgroundColor = .systemBackground
+    container.backgroundColor = .systemGroupedBackground
 
     container.addSubview(scrollView)
     scrollView.addSubview(contentStack)

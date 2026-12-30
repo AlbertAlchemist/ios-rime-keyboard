@@ -5,14 +5,12 @@
 //  Created by morse on 2023/7/12.
 //
 
-import Combine
 import HamsterUIKit
 import UIKit
 
 class KeyboardSettingsRootView: NibLessView {
   // MARK: properties
 
-  private var subscriptions = Set<AnyCancellable>()
   private let keyboardSettingsViewModel: KeyboardSettingsViewModel
 
   let tableView: UITableView = {
@@ -41,13 +39,6 @@ class KeyboardSettingsRootView: NibLessView {
     tableView.dataSource = self
     tableView.delegate = self
     tableView.fillSuperview()
-
-//    keyboardSettingsViewModel.$enableSymbolKeyboard
-//      .combineLatest(keyboardSettingsViewModel.$enableNineGridOfNumericKeyboard, keyboardSettingsViewModel.$enableToolbar)
-//      .sink { [unowned self] _ in
-//        tableView.reloadData()
-//      }
-//      .store(in: &subscriptions)
   }
 
   override func didMoveToWindow() {
@@ -111,11 +102,8 @@ extension KeyboardSettingsRootView: UITableViewDataSource {
   }
 
   func tableView(_ tableView: UITableView, titleForHeaderInSection section: Int) -> String? {
-    return keyboardSettingsViewModel.keyboardSettingsItems[section].title
-  }
-
-  func tableView(_ tableView: UITableView, titleForFooterInSection section: Int) -> String? {
-    return keyboardSettingsViewModel.keyboardSettingsItems[section].footer
+    let title = keyboardSettingsViewModel.keyboardSettingsItems[section].title
+    return title.isEmpty ? nil : title
   }
 }
 

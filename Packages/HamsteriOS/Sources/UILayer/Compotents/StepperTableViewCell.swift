@@ -23,6 +23,9 @@ class StepperTableViewCell: NibLessTableViewCell {
 
   let label: UILabel = {
     let label = UILabel(frame: .zero)
+    label.font = .preferredFont(forTextStyle: .body)
+    label.adjustsFontForContentSizeCategory = true
+    label.numberOfLines = 0
     label.setContentHuggingPriority(.defaultLow, for: .horizontal)
     label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
     return label
@@ -30,8 +33,9 @@ class StepperTableViewCell: NibLessTableViewCell {
 
   let valueLabel: UILabel = {
     let label = UILabel(frame: .zero)
-    label.font = UIFont.preferredFont(forTextStyle: .caption1)
-    label.tintColor = UIColor.secondaryLabel
+    label.font = .preferredFont(forTextStyle: .body)
+    label.adjustsFontForContentSizeCategory = true
+    label.textColor = .secondaryLabel
     return label
   }()
 
@@ -67,6 +71,7 @@ class StepperTableViewCell: NibLessTableViewCell {
   func setupStepView() {
     contentView.addSubview(containerView)
     containerView.fillSuperviewOnMarginsGuide()
+    keepStandardRowHeight()
   }
 
   @objc func changeValue(_ sender: UIStepper) {
@@ -91,14 +96,12 @@ class StepperTableViewCell: NibLessTableViewCell {
     super.updateConfiguration(using: state)
 
     label.text = state.settingItemModel?.text
-    if let minValue = state.settingItemModel?.minValue {
-      stepper.minimumValue = minValue
-    }
-    if let maxValue = state.settingItemModel?.maxValue {
-      stepper.maximumValue = maxValue
-    }
-    if let stepValue = state.settingItemModel?.stepValue {
-      stepper.stepValue = stepValue
+    if let item = state.settingItemModel {
+      // 复用时上一行的范围还在，先放宽上限，免得下限一时超过上限
+      stepper.maximumValue = max(stepper.maximumValue, item.maxValue)
+      stepper.minimumValue = item.minValue
+      stepper.maximumValue = item.maxValue
+      stepper.stepValue = item.stepValue
     }
 
     if let value = state.settingItemModel?.textValue?() {

@@ -28,7 +28,7 @@ class SymbolSettingsRootView: NibLessView {
 
   lazy var containerView: UIView = {
     let view = UIView()
-    view.backgroundColor = .secondarySystemBackground
+    view.backgroundColor = .systemGroupedBackground
     return view
   }()
 
@@ -115,7 +115,7 @@ class SymbolSettingsRootView: NibLessView {
   }
 
   func setupSubview() {
-    backgroundColor = .secondarySystemBackground
+    backgroundColor = .systemGroupedBackground
     addSubview(segmentedView)
     addSubview(containerView)
 

@@ -20,7 +20,8 @@ final class ToolbarItemsViewController: UIHostingController<ToolbarItemsView> {
 
 struct ToolbarItemsView: View {
   @State private var shown = AssistantSettings.toolbarItems
-  @State private var holdSpaceToTalk = AssistantSettings.holdSpaceToTalk
+  @State private var recordClipboard = AssistantSettings.recordClipboard
+  @State private var asksToReset = false
 
   var body: some View {
     List {
@@ -29,37 +30,30 @@ struct ToolbarItemsView: View {
           row(item, symbol: "minus.circle.fill", color: .red, label: "收进更多") { shown.removeAll { $0 == item } }
         }
         .onMove { shown.move(fromOffsets: $0, toOffset: $1) }
-      } header: {
-        Text("直接显示")
-      } footer: {
-        Text("按住右边的横线拖动可以排顺序。放四五个最清爽。")
       }
 
-      Section {
+      Section("更多") {
         ForEach(KeyboardTool.hidden(from: shown)) { item in
           row(item, symbol: "plus.circle.fill", color: .green, label: "直接显示") { shown.append(item) }
         }
-      } header: {
-        Text("收在「更多」里")
       }
 
       Section {
-        Toggle("按住空格说话", isOn: $holdSpaceToTalk)
-          .onChange(of: holdSpaceToTalk) { AssistantSettings.holdSpaceToTalk = $0 }
-      } footer: {
-        Text("关掉后，按住空格是移动光标。")
+        Toggle("记录复制的文字", isOn: $recordClipboard)
+          .onChange(of: recordClipboard) { AssistantSettings.recordClipboard = $0 }
+        PageRow(title: "候选栏", page: .candidateBar)
       }
 
-      Section {
-        Button("恢复默认") { withAnimation { shown = KeyboardTool.standard } }
-          .disabled(shown == KeyboardTool.standard)
-      } footer: {
-        Text("改动会马上保存，下次弹出键盘时生效。")
+      if shown != KeyboardTool.standard {
+        Section { Button("恢复默认") { asksToReset = true } }
       }
     }
     // 一直可以拖动，不用先点「编辑」
     .environment(\.editMode, .constant(.active))
     .onChange(of: shown) { AssistantSettings.toolbarItems = $0 }
+    .confirmationDialog("恢复默认？", isPresented: $asksToReset, titleVisibility: .visible) {
+      Button("恢复", role: .destructive) { withAnimation { shown = KeyboardTool.standard } }
+    }
   }
 
   private func row(_ item: KeyboardTool, symbol: String, color: Color, label: String, action: @escaping () -> Void) -> some View {

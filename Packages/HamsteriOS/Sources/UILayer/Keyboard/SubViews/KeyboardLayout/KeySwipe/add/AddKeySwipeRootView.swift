@@ -46,7 +46,7 @@ class AddKeySwipeRootView: NibLessView {
   }
 
   func setupView() {
-    backgroundColor = .secondarySystemBackground
+    backgroundColor = .systemGroupedBackground
     addSubview(tableView)
     NSLayoutConstraint.activate([
       tableView.topAnchor.constraint(equalTo: topAnchor),
@@ -87,11 +87,11 @@ class AddKeySwipeRootView: NibLessView {
       },
       saveHandle: { [unowned self] in
         if let _ = key.swipe.first(where: { swipe in swipe.direction == keySwipe.direction }) {
-          ProgressHUD.failed("划动方向:\(keySwipe.direction.labelText) 配置已存在")
+          ProgressHUD.failed("已经有\(keySwipe.direction.labelText)了")
           return
         }
         if keySwipe.action == .none {
-          ProgressHUD.failed("划动Action不能为空")
+          ProgressHUD.failed("还没选划动操作")
           return
         }
 
