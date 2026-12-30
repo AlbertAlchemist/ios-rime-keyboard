@@ -84,7 +84,7 @@ public class SettingsViewModel: ObservableObject {
   public lazy var sections: [SettingSectionModel] = [
     SettingSectionModel(items: [
       row(.skin, "皮肤", "paintbrush.fill", .systemPink) { SkinStore.current.flatMap { try? SkinStore.load($0).name } ?? "原版" },
-      row(.font, "按键字体", "textformat", .systemGray) { KeyboardFonts.title(KeyboardFonts.active) },
+      row(.font, "按键字体", "character", .systemIndigo) { KeyboardFonts.title(KeyboardFonts.active) },
       row(.feedback, "按键音与震动", "speaker.wave.2.fill", .systemRed),
     ]),
     SettingSectionModel(items: [
@@ -99,7 +99,7 @@ public class SettingsViewModel: ObservableObject {
       row(.assistant, "翻译与语音", "mic.fill", .systemBlue),
     ]),
     SettingSectionModel(items: [
-      row(.mcp, "MCP", "point.3.connected.trianglepath.dotted", .systemIndigo) { AssistantSettings.mcpEnabled ? "开" : "关" },
+      row(.mcp, "MCP", "point.3.connected.trianglepath.dotted", .systemTeal) { AssistantSettings.mcpEnabled ? "开" : "关" },
       row(.autoUpdate, "自动更新", "arrow.triangle.2.circlepath", .systemGreen),
       row(.backup, "备份", "externaldrive.fill", .systemGray),
       row(.advanced, "高级", "gearshape.2.fill", .systemGray),

@@ -39,7 +39,7 @@ struct SkinListView: View {
       Section {
         TextField("试打", text: $sample)
         Picker("外观", selection: $mode) {
-          ForEach(AppearanceMode.allCases) { Label($0.title, systemImage: $0.symbol).tag($0) }
+          ForEach(AppearanceMode.allCases) { Text($0.title).tag($0) }
         }
         .pickerStyle(.menu)
         .onChange(of: mode) {

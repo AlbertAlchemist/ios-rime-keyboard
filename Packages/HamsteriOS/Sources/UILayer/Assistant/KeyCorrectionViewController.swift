@@ -26,17 +26,17 @@ struct KeyCorrectionView: View {
   var body: some View {
     List {
       Section {
-        Toggle("打错时给出改好的", isOn: $corrects)
+        Toggle("纠正按错的键", isOn: $corrects)
           .onChange(of: corrects) { AssistantSettings.suggestsNeighborKeys = $0 }
-        Toggle("按空格直接用改好的", isOn: $automatic)
+        Toggle("按空格直接采用", isOn: $automatic)
           .onChange(of: automatic) { AssistantSettings.autoCorrects = $0 }
           .disabled(!corrects)
       } footer: {
-        Text("改得不对时，马上按删除就变回原来的。")
+        Text("改错了，马上按删除就能还原。")
       }
 
       Section {
-        Toggle("键盘上直接手写", isOn: $writes)
+        Toggle("在键盘上手写", isOn: $writes)
           .onChange(of: writes) { AssistantSettings.writesOnKeys = $0 }
       } footer: {
         if #available(iOS 27.0, *) {} else { Text("需要 iOS 27。") }

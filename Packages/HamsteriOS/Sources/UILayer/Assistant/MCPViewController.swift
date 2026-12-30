@@ -166,7 +166,7 @@ enum MCPClient: String, CaseIterable, Identifiable {
   }
 }
 
-private struct MCPClientView: View {
+struct MCPClientView: View {
   let client: MCPClient
   let url: String
   @State private var copied = ""

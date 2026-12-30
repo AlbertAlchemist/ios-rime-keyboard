@@ -24,14 +24,6 @@ public enum AppearanceMode: String, CaseIterable, Identifiable {
     }
   }
 
-  public var symbol: String {
-    switch self {
-    case .automatic: return "circle.lefthalf.filled"
-    case .light: return "sun.max"
-    case .dark: return "moon"
-    }
-  }
-
   /// 跟着系统时是 nil
   public var isDark: Bool? { self == .automatic ? nil : self == .dark }
 

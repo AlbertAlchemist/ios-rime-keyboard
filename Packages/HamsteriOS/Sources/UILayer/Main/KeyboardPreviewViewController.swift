@@ -16,6 +16,10 @@ public final class KeyboardPreviewViewController: UIViewController {
     "assistant": { AssistantSettingsViewController() }, "toolbar": { ToolbarItemsViewController() }, "debug": { LiveStyleViewController() }, "correction": { KeyCorrectionViewController() },
     "mcp": { MCPViewController() }, "language": { LanguageModelViewController() }, "language-on": { LanguageModelViewController() }, "language-off": { LanguageModelViewController() },
     "font": { FontViewController() }, "skin": { SkinViewController() }, "skin-editor": { SkinEditorViewController(id: SkinStore.current ?? "") }, "colors": { ColorSchemeViewController() }, "update": { AutoUpdateViewController() },
+    "mcp-claude": { UIHostingController(rootView: MCPClientView(client: .claude, url: "http://192.168.1.2:47866/mcp")) }, "mcp-antigravity": { UIHostingController(rootView: MCPClientView(client: .antigravity, url: "http://192.168.1.2:47866/mcp")) },
+    "fonts-chinese": { UIHostingController(rootView: FontListView(isChinese: true)) }, "fonts-english": { UIHostingController(rootView: FontListView(isChinese: false)) }, "colors-light": { UIHostingController(rootView: ColorListView(isDark: false) {}) },
+    "skin-background": { UIHostingController(rootView: BackgroundPage(model: SkinEditor(id: SkinStore.current ?? ""))) }, "skin-colors": { UIHostingController(rootView: ColorPage(model: SkinEditor(id: SkinStore.current ?? ""))) },
+    "skin-keys": { UIHostingController(rootView: ShapePage(model: SkinEditor(id: SkinStore.current ?? ""))) }, "skin-single": { UIHostingController(rootView: KeyListPage(model: SkinEditor(id: SkinStore.current ?? ""))) }, "skin-feel": { UIHostingController(rootView: FeelPage(model: SkinEditor(id: SkinStore.current ?? ""))) },
     "provider": { UIHostingController(rootView: ProviderView(engine: .siliconflow)) },
   ]
   private let name: String

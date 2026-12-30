@@ -83,7 +83,7 @@ struct FontView: View {
 }
 
 /// 手机自带和苹果提供下载的字体
-private struct FontListView: View {
+struct FontListView: View {
   let isChinese: Bool
   @ObservedObject private var font = KeyFont.shared
   @State private var fonts: [KeyboardFonts.Choice] = []

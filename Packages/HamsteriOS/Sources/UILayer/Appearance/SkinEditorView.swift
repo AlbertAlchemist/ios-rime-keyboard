@@ -177,7 +177,7 @@ private struct EditorPage<Content: View>: View {
 
 // MARK: - 背景
 
-private struct BackgroundPage: View {
+struct BackgroundPage: View {
   @ObservedObject var model: SkinEditor
 
   private var background: Binding<Skin.Background> {
@@ -206,7 +206,7 @@ private struct BackgroundPage: View {
 
 // MARK: - 颜色
 
-private struct ColorPage: View {
+struct ColorPage: View {
   @ObservedObject var model: SkinEditor
 
   private static let groups: [(String, [(String, WritableKeyPath<Skin.Colors, String?>)])] = [
@@ -241,7 +241,7 @@ private struct ColorPage: View {
 
 // MARK: - 按键
 
-private struct ShapePage: View {
+struct ShapePage: View {
   @ObservedObject var model: SkinEditor
 
   private var images: Binding<Skin.KeyImages> {
@@ -268,7 +268,7 @@ private struct ShapePage: View {
 
 // MARK: - 单个键
 
-private struct KeyListPage: View {
+struct KeyListPage: View {
   @ObservedObject var model: SkinEditor
 
   private static let titles: KeyValuePairs = ["space": "空格", "backspace": "删除", "shift": "上档", "return": "换行", "globe": "地球", "emoji": "表情", "dismiss": "收起", "tab": "Tab", "back": "返回"]
@@ -332,7 +332,7 @@ private struct KeyPage: View {
 
 // MARK: - 手感
 
-private struct FeelPage: View {
+struct FeelPage: View {
   @ObservedObject var model: SkinEditor
   private static let titles = ["none": "不震", "apple": "苹果键盘", "soft": "柔和", "light": "轻", "default": "干脆", "medium": "中", "heavy": "重", "custom": "自定"]
 

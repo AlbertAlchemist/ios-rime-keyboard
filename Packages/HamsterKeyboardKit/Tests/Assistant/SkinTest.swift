@@ -163,11 +163,11 @@ final class SkinTest: XCTestCase {
     let context = KeyboardContext(), appearance = StandardKeyboardAppearance(keyboardContext: context)
     AppearanceMode.current = .automatic
     context.traitCollection = light
-    XCTAssertLessThan(appearance.keyboardBackgroundColor().cgColor.alpha, 0.1, "跟着系统时露出系统的底")
+    XCTAssertLessThan(appearance.backgroundStyle.backgroundColor?.cgColor.alpha ?? 0, 0.1, "跟着系统时露出系统的底")
     AppearanceMode.current = .dark
     context.traitCollection = AppearanceMode.current.applied(to: light)
     XCTAssertTrue(context.hasDarkColorScheme)
-    XCTAssertEqual(appearance.keyboardBackgroundColor(), .keyboardBackdrop(dark: true))
+    XCTAssertEqual(appearance.backgroundStyle.backgroundColor, .keyboardBackdrop(dark: true))
     // 预览要哪种就画哪种，不受这项影响
     XCTAssertNotEqual(KeyboardSnapshot.image(dark: false)?.pngData(), KeyboardSnapshot.image(dark: true)?.pngData())
   }

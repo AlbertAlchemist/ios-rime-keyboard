@@ -167,7 +167,7 @@ final class EditPanelView: UIView {
     hint.font = .systemFont(ofSize: 12)
     hint.textColor = .secondaryLabel
     hint.textAlignment = .center
-    hint.text = "可以先在文章里选中一段，也可以直接点全选"
+    hint.text = " " // 有话要说时才写，先占着位置
 
     let rows = UIStackView(.vertical, [
       UIStackView(.horizontal, [

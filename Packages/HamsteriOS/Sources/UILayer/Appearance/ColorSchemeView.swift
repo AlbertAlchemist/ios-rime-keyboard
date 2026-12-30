@@ -86,7 +86,7 @@ struct ColorSchemeView: View {
   }
 }
 
-private struct ColorListView: View {
+struct ColorListView: View {
   let isDark: Bool
   let changed: () -> Void
   @State private var chosen = ""

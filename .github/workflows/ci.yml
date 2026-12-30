@@ -123,7 +123,9 @@ jobs:
           # 首页和各设置页
           shoot() { xcrun simctl terminate $ID mykeys.app || true; xcrun simctl launch $ID mykeys.app "${@:2}"; sleep 7; xcrun simctl io $ID screenshot shots/$1.png; }
           for N in font skin colors mcp provider toolbar correction language update; do shoot $N -preview $N; done
+          for N in mcp-claude mcp-antigravity fonts-chinese fonts-english colors-light; do shoot $N -preview $N; done
           shoot skin-editor -preview skin-editor -skin 晚霞
+          for N in background colors keys single feel; do shoot skin-$N -preview skin-$N -skin 晚霞; done
           shoot keys-forced-dark -preview keys -mode dark
           shoot home
           for N in keyboardLayout keyboardSettings candidateBar feedback inputSchema advanced rime finder uploadInputSchema backup about; do shoot page-$N -page $N; done

@@ -18,7 +18,7 @@ class AboutRootView: NibLessView {
     let imageView = UIImageView(frame: .zero)
     imageView.contentMode = .scaleAspectFit
     imageView.clipsToBounds = true
-    imageView.image = UIImage(named: "Hamster", in: .main, with: .none)
+    imageView.image = UIImage(named: "Logo", in: .main, with: .none)
     return imageView
   }()
 
@@ -30,7 +30,7 @@ class AboutRootView: NibLessView {
     hStack.addArrangedSubview(logoImageView)
 
     hStack.translatesAutoresizingMaskIntoConstraints = true
-    hStack.heightAnchor.constraint(equalToConstant: 60).isActive = true
+    hStack.heightAnchor.constraint(equalToConstant: 76).isActive = true
     return hStack
   }()
 
