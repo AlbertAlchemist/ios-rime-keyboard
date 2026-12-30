@@ -102,8 +102,8 @@ final class WordTrie {
           }
         }
       }
-      let best = next.values.map { ($0, $0.score + best($0.node)) }.sorted { ($0.1, $0.0.text) > ($1.1, $1.0.text) }.prefix(width).map(\.0)
-      steps.append((touch, joins, best))
+      let ranked = next.values.map { ($0, $0.score + best($0.node)) }.sorted { ($0.1, $0.0.text) > ($1.1, $1.0.text) }.prefix(width).map(\.0)
+      steps.append((touch, joins, ranked))
     }
     guard let paths = steps.last?.paths, !paths.isEmpty else { return [] }
     var results: [UInt64: (score: Double, trail: Int32)] = [:]
