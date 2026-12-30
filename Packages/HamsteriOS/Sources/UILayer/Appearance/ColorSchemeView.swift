@@ -122,9 +122,17 @@ struct ColorListView: View {
       }
       .font(.footnote)
       .padding(.horizontal, 10).padding(.vertical, 5)
-      .background(Color(color.backColor), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+      .background(Color(backdrop(color)), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
       .accessibilityHidden(true)
     }
     .contentShape(Rectangle())
+  }
+
+  /// 不带底色的配色露的是系统键盘的灰底，字是白的就配深色那种
+  private func backdrop(_ color: HamsterKeyboardColor) -> UIColor {
+    guard color.backColor.cgColor.alpha < 0.1 else { return color.backColor }
+    var white: CGFloat = 0
+    color.candidateTextColor.getWhite(&white, alpha: nil)
+    return UIColor(white: white > 0.5 ? 0.17 : 0.84, alpha: 1)
   }
 }

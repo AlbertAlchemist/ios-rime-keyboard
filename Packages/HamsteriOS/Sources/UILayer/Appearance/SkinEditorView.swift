@@ -391,7 +391,7 @@ private struct ColorRow: View {
   let isDark: Bool
 
   var body: some View {
-    HStack {
+    HStack(spacing: 14) {
       ColorPicker(title, selection: Binding(
         get: { Color(Skin.color(hex) ?? (isDark ? UIColor(white: 0.4, alpha: 1) : .white)) },
         set: { hex = Skin.hex(UIColor($0)) }
