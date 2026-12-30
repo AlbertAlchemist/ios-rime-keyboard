@@ -6,18 +6,20 @@ on:
   workflow_dispatch:
     inputs:
       only: {description: '只跑哪个任务（ipa / tests / simulator，留空为全部）', default: ''}
+      # xcode-27 编得最全，但常要排队；macos-26-intel 马上能跑，少直接手写，用来先检查
+      runner: {description: '用哪种机器', default: 'xcode-27'}
 concurrency:
-  group: build-${{ github.ref }}
+  group: build-${{ github.ref }}-${{ inputs.runner || 'xcode-27' }}
   cancel-in-progress: true
 env:
-  DEVELOPER_DIR: /Applications/Xcode_27.3.app/Contents/Developer
+  DEVELOPER_DIR: ${{ (inputs.runner || 'xcode-27') == 'xcode-27' && '/Applications/Xcode_27.3.app' || '/Applications/Xcode.app' }}/Contents/Developer
 permissions:
   contents: read
 
 jobs:
   ipa:
     if: ${{ !inputs.only || inputs.only == 'ipa' }}
-    runs-on: xcode-27
+    runs-on: ${{ inputs.runner || 'xcode-27' }}
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
@@ -53,7 +55,7 @@ jobs:
       fail-fast: false
       matrix:
         package: [HamsterKit, HamsterKeyboardKit, HamsteriOS]
-    runs-on: xcode-27
+    runs-on: ${{ inputs.runner || 'xcode-27' }}
     timeout-minutes: 60
     env:
       P: ${{ matrix.package }}
@@ -76,7 +78,7 @@ jobs:
 
   simulator:
     if: ${{ !inputs.only || inputs.only == 'simulator' }}
-    runs-on: xcode-27
+    runs-on: ${{ inputs.runner || 'xcode-27' }}
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
@@ -86,7 +88,7 @@ jobs:
         run: |
           set -o pipefail
           xcodebuild build -project Hamster.xcodeproj -scheme Hamster -configuration Debug \
-            -destination 'generic/platform=iOS Simulator' -derivedDataPath build/dd ARCHS=arm64 \
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath build/dd ARCHS=$(uname -m) \
             CODE_SIGN_IDENTITY=- 2>&1 | tee sim.log | grep -E 'error:|BUILD' || { tail -60 sim.log; exit 1; }
       - name: Screenshots
         run: |
