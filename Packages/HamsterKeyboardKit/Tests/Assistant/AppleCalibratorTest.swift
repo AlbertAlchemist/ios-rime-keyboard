@@ -29,6 +29,7 @@ final class AppleCalibratorTest: XCTestCase {
   func testOptions() {
     XCTAssertEqual(AppleJudge.options(first: "他说他累了", others: ["他说", "她说他累了"]), ["他说他累了", "她说她累了", "它说它累了"])
     XCTAssertEqual(AppleJudge.options(first: "事实", others: ["实时", "实施", "是", "时事", "史诗", "失实"]), ["事实", "实时", "实施", "时事", "史诗"])
+    XCTAssertEqual(AppleJudge.options(first: "出发", others: ["吃饭", "充分", "采访", "成分", "处罚", "财富", "吃", "超凡", "存放", "厨房"], isFull: false).count, 9)
     XCTAssertEqual(AppleJudge.options(first: "今天天气不错", others: ["今天"]), ["今天天气不错"])
     // 整句：最多三个，人称在前，后面是换了同音词的；夹着英文和表情的不要
     XCTAssertEqual(AppleJudge.options(first: "今天的公式很多", others: ["今天的公式很😀"], homophones: ["今天的公事很多", "今天的攻势很多", "今天的宫室很多"]), ["今天的公式很多", "今天的公事很多", "今天的攻势很多"])
@@ -39,6 +40,46 @@ final class AppleCalibratorTest: XCTestCase {
     XCTAssertTrue(AppleJudge.onlyPersonDiffers("他来了", "她来了"))
     XCTAssertFalse(AppleJudge.onlyPersonDiffers("事实", "实时"))
     XCTAssertEqual(AppleJudge.context("你好。\n我姐姐到了ta shuo", typing: "ta shuo"), "你好。 我姐姐到了")
+  }
+
+  func testWordFrequency() {
+    let common = WordFrequency.of("公式") ?? 0, rare = WordFrequency.of("共识") ?? 0
+    XCTAssertEqual(common, 4.2, accuracy: 0.05)
+    XCTAssertGreaterThan(common, rare)
+    XCTAssertNotNil(WordFrequency.of("办公室"))
+    for word in ["周墨", "公", "今天天气", "abc", ""] { XCTAssertNil(WordFrequency.of(word), word) }
+  }
+
+  func testPlace() {
+    func place(_ answer: String, _ list: [String], _ used: [String: Int] = [:], row: Int = 5, isFull: Bool = true) -> Int {
+      AppleCalibrator.place(of: answer, in: list, used: used, row: row, isFull: isFull)
+    }
+    // 差不多一样常用的、只差人称的、整句，直接排第一
+    XCTAssertEqual(place("同意", ["统一", "同一", "同意"]), 0)
+    XCTAssertEqual(place("她说", ["他说", "踏说"]), 0)
+    XCTAssertEqual(place("今天的公事很多", ["今天的公式很多"]), 0)
+    // 少见得多的、不是词的，不动首选，放第二
+    XCTAssertEqual(place("共识", ["公式", "公事", "攻势", "共识"]), 1)
+    XCTAssertEqual(place("周墨", ["周末", "周墨"]), 1)
+    // 自己常用的在前面，挑中的跟在后面；常用的占满一行时，放在这一行最后
+    let cf = ["出发", "吃饭", "充分", "采访", "成分", "处罚", "财富", "超凡"]
+    XCTAssertEqual(place("超凡", cf, ["出发": 5, "吃饭": 4], isFull: false), 2)
+    XCTAssertEqual(place("超凡", cf, ["出发": 5, "采访": 2], isFull: false), 4)
+    let busy = ["出发": 5, "吃饭": 9, "充分": 3, "采访": 4, "成分": 3, "处罚": 3]
+    XCTAssertEqual(place("超凡", cf, busy, isFull: false), 4)
+    XCTAssertEqual(place("超凡", cf, busy, row: 6, isFull: false), 5)
+    // 自己用过但用得不多的，越过用得更少的
+    XCTAssertEqual(place("财富", cf, ["出发": 5, "吃饭": 4, "充分": 1, "财富": 2], isFull: false), 2)
+    // 不会比原来还靠后，也不会超出这一行
+    XCTAssertEqual(place("吃饭", cf, ["出发": 5, "充分": 3, "采访": 3], isFull: false), 1)
+    XCTAssertEqual(place("超凡", cf, busy, row: 1, isFull: false), 1)
+    // 自己用过几次比平常有多常用要紧
+    XCTAssertEqual(place("同意", ["统一", "同意"], ["统一": 4]), 1)
+    XCTAssertEqual(place("共识", ["公式", "共识"], ["公式": 4, "共识": 2]), 0)
+    XCTAssertEqual(place("共识", ["公式", "共识"], ["公式": 9, "共识": 2]), 1)
+    XCTAssertTrue(AppleCalibrator.isFull("shi shi"))
+    XCTAssertFalse(AppleCalibrator.isFull("c f"))
+    XCTAssertFalse(AppleCalibrator.isFull("sh shi"))
   }
 
   func testFlow() async throws {
@@ -100,39 +141,68 @@ final class AppleCalibratorTest: XCTestCase {
     try await Task.sleep(nanoseconds: 100_000_000)
     XCTAssertTrue(asked.isEmpty)
 
-    // 同音词：挑引擎里有的，仍按引擎的编号选
+    // 同音词：没把握的放第二，首选不动；仍按引擎的编号选
     try await type("shishi")
     let words = rime.suggestions.map(\.text)
     XCTAssertGreaterThan(asked.first?.1.count ?? 0, 2, "\(words.prefix(5))")
-    let wanted = words[1]
-    answer = { _, _ in wanted }
+    let wanted = try XCTUnwrap(asked.first?.1.last), number = try XCTUnwrap(words.firstIndex(of: wanted))
+    XCTAssertGreaterThan(number, 1)
+    XCTAssertFalse(AppleCalibrator.isSure(wanted, over: words[0], used: [:], isFull: true), wanted)
+    answer = { _, options in options.contains(wanted) ? wanted : nil }
+    try await type("shishi")
+    XCTAssertEqual(rime.suggestions.prefix(2).map(\.text), [words[0], wanted])
+    XCTAssertEqual(rime.suggestions.prefix(2).map(\.isAutocomplete), [true, false])
+    XCTAssertEqual(rime.suggestions[1].index, number)
+    XCTAssertTrue(rime.tryHandleInputCode(XK_space))
+    XCTAssertEqual(rime.commitText, words[0])
+
+    // 自己选过它，跟首选差不多多，下次就排第一
+    try await type("shishi")
+    rime.selectSuggestion(at: 1)
+    XCTAssertEqual(rime.commitText, wanted)
+    XCTAssertEqual(AppleCalibrator.used[wanted], 2)
     try await type("shishi")
     XCTAssertEqual(rime.suggestions.first?.text, wanted)
-    XCTAssertEqual(rime.suggestions.first?.index, 1)
+    XCTAssertEqual(rime.suggestions.first?.index, Rime.shared.candidateListWithIndex(index: 0, andCount: 50).firstIndex { $0.text == wanted })
 
-    // 自己改选过，以后听自己的
-    let mine = try XCTUnwrap(rime.suggestions.firstIndex { $0.text == words[0] })
-    rime.selectSuggestion(at: mine)
-    XCTAssertEqual(rime.commitText, words[0])
-    XCTAssertTrue(AppleCalibrator.isSettled(words[0], for: "shishi"))
-    try await type("shishi")
-    XCTAssertTrue(asked.isEmpty)
-    XCTAssertEqual(rime.suggestions.first?.text, words[0])
-
-    // 两种写法都用过，记忆分不出来，才问
-    rime.selectSuggestion(at: 2)
-    try await type("shishi")
-    XCTAssertEqual(asked.count, 1)
-
-    // 只按空格上屏的也算记忆：同一个写法用两次以后不问
-    answer = { _, _ in nil }
-    for _ in 0 ..< 2 {
+    // 一直只用一个写法的短词也问，但首选还是自己用的
+    answer = { _, options in options.last }
+    for _ in 0 ..< 3 {
       try await type("gongshi")
       XCTAssertEqual(asked.count, 1)
-      XCTAssertTrue(rime.tryHandleInputCode(XK_space))
+      let own = try XCTUnwrap(rime.suggestions.firstIndex { $0.text == "公式" })
+      rime.selectSuggestion(at: own)
     }
     try await type("gongshi")
-    XCTAssertTrue(asked.isEmpty)
+    XCTAssertEqual(asked.count, 1)
+    XCTAssertEqual(rime.suggestions.first?.text, "公式")
+    XCTAssertNotNil(rime.suggestions[1].additionalInfo[AppleCalibrator.mark])
+    // 刚放上去就点，按原来看到的位置选
+    judge.grace = 5
+    try await type("gongshi")
+    let shown = try XCTUnwrap(rime.suggestions.dropFirst(2).first?.text)
+    judge.undoIfTooSoon()
+    XCTAssertEqual(rime.suggestions[1].text, shown)
+    XCTAssertNil(rime.suggestions[1].additionalInfo[AppleCalibrator.mark])
+    judge.grace = 0
+
+    // 简拼：排在自己选过的后面，不出第一行
+    judge.row = { 4 }
+    answer = { _, options in options.last }
+    try await type("cf")
+    let short = rime.suggestions.map(\.text), last = try XCTUnwrap(asked.first?.1.last)
+    XCTAssertEqual(short.first, asked.first?.1.first)
+    XCTAssertEqual(short[1], last)
+    for word in short.filter({ $0 != last && $0.count == 2 }).prefix(3) {
+      try await type("cf", wait: false)
+      rime.selectSuggestion(at: try XCTUnwrap(rime.suggestions.firstIndex { $0.text == word }))
+      XCTAssertEqual(rime.commitText, word)
+    }
+    try await type("cf")
+    if asked.first?.1.last == last { XCTAssertEqual(rime.suggestions.firstIndex { $0.text == last }, 3) }
+    judge.row = { 5 }
+
+    answer = { _, _ in nil }
     // 他、她、它除外
     for _ in 0 ..< 3 { try await type("tashuo"); XCTAssertTrue(rime.tryHandleInputCode(XK_space)) }
     try await type("tashuo")

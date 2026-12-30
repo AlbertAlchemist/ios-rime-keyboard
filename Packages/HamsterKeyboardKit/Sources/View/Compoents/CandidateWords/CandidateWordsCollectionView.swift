@@ -111,6 +111,7 @@ public class CandidateWordsCollectionView: UICollectionView {
       guard let self = self else { return true }
       return !self.arranger.isActive && !self.isTracking && !self.isDecelerating && self.candidatesViewState.isCollapse()
     }
+    rimeContext.calibrator.row = { [weak self] in self?.wordsInFirstRow ?? 5 }
     rimeContext.hostTouched
       .sink { [weak self] in self?.arranger.hostTouched() }
       .store(in: &subscriptions)
@@ -153,6 +154,12 @@ public class CandidateWordsCollectionView: UICollectionView {
         changeLayout(state)
       }
       .store(in: &subscriptions)
+  }
+
+  /// 收起时第一行完整显示得下几个。Apple 智能挑中的会多一个小星星，留出它的宽度
+  private var wordsInFirstRow: Int {
+    let row = CGRect(x: 0, y: 0, width: bounds.width - style.candidateTextFont.pointSize, height: bounds.height)
+    return horizontalLayout.layoutAttributesForElements(in: row)?.filter { $0.frame.maxX <= row.maxX }.count ?? 5
   }
 
   func changeLayout(_ state: CandidateBarView.State) {

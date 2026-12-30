@@ -12,9 +12,9 @@ enum AppleJudge {
   private static let persons: [Character] = ["他", "她", "它"]
 
   /// 供选择的写法，第一个是输入法原来的首选。只有一种时不用问
-  /// 整句只给三个：给五个时更容易挑错
-  static func options(first: String, others: [String], homophones: [String] = []) -> [String] {
-    let limit = first.count >= sentence ? 3 : 5
+  /// 整句只给三个：给五个时更容易挑错。只打声母时想要的词常排在后面，多给几个，再多又开始挑错
+  static func options(first: String, others: [String], homophones: [String] = [], isFull: Bool = true) -> [String] {
+    let limit = first.count >= sentence ? 3 : isFull ? 5 : 9
     var result = [first]
     if let person = first.first(where: persons.contains) {
       result += persons.filter { $0 != person }.map { new in String(first.map { $0 == person ? new : $0 }) }

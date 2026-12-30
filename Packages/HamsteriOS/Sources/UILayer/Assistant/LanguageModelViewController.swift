@@ -150,7 +150,7 @@ struct LanguageModelView: View {
           Text("最近一次：\(AssistantSettings.appleJudgeNote)").font(.footnote).foregroundColor(.secondary)
         }
       } footer: {
-        Text("打字停顿时，用手机自带的 Apple 智能模型看一眼前文，在同音的写法里挑合适的，比如他、她、它，实时、事实。挑中的带一个小星星。\n\n全在手机上完成，不联网。打字不会等它，继续打就作废。手动固定的顺序、你一直用的写法排在它前面。它偶尔也会挑错。键盘的「更多」里也有这个开关。")
+        Text("打字停顿时，用手机自带的 Apple 智能模型看一眼前文，在同音的写法里挑合适的，挑中的带一个小星星。整句、他她它，还有够常用的词，直接排第一。没把握的不动首选，跟在你选过的词后面，留在第一行。\n\n全在手机上完成，不联网。打字不会等它，继续打就作废。手动固定的顺序始终在它前面。它偶尔也会挑错。键盘的「更多」里也有这个开关。")
       }
       Section {
         Toggle("万象语言模型", isOn: Binding(get: { model.isOn }, set: { on in

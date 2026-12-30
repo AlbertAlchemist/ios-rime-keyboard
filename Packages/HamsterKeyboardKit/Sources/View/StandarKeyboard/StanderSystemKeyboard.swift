@@ -359,6 +359,15 @@ public extension KeyboardInputViewController {
     }
   }
 
+  /// 截图用：当作自己选过这些词，Apple 智能总挑给它的最后一个。只看排在哪里，不动真的打字记忆
+  func simulateJudge(used words: [String: Int], for input: String) {
+    let store = UserDefaults(suiteName: "preview.judge") ?? .hamster
+    store.set([input: words], forKey: "appleJudge.memory")
+    AppleCalibrator.defaults = store
+    rimeContext.calibrator.isReady = { true }
+    rimeContext.calibrator.choose = { _, options in options.last }
+  }
+
   /// 截图用：开始整理候选词，再把第几个拖到第几个、点第几个的减号
   func simulateArranging(moving move: (Int, Int)? = nil, removing index: Int? = nil, finishing: Bool = false) {
     func find(_ view: UIView) -> CandidateWordsCollectionView? {

@@ -4,7 +4,8 @@ import RimeKit
 
 /// 打字停顿时，让 Apple 智能按上文校准首选。
 ///
-/// 先后次序：手动固定的顺序、输入记忆里一直用的写法 > Apple 智能 > 语言模型和词频。
+/// 先后次序：手动固定的顺序 > Apple 智能有把握的 > 自己选过的词 > Apple 智能没把握的 > 语言模型和词频。
+/// 见 place(of:in:used:row:isFull:)。
 /// 打字从不等它：继续打字就作废，回来得晚也不换。
 @MainActor
 final class AppleCalibrator {
@@ -21,6 +22,8 @@ final class AppleCalibrator {
 
   var textBefore: () -> String = { "" }
   var canReorder: () -> Bool = { true }
+  /// 候选栏第一行放得下几个
+  var row: () -> Int = { 5 }
   /// 停多久才问
   var pause: UInt64 = 180_000_000
   var isReady: () -> Bool = { AppleJudge.problem == nil }
@@ -51,30 +54,37 @@ final class AppleCalibrator {
           !rime.userInputKey.isEmpty, rime.userInputKey.unicodeScalars.allSatisfy(\.isASCII) else { return }
     let input = rime.getInputKeys()
     guard rime.getCaretPosition() == input.utf8.count, PinnedCandidates[input].isEmpty else { return }
-    let others = rime.suggestions.dropFirst().prefix(8).filter { !$0.isCorrection }.map(\.text)
-    // 输入记忆已经认定首选时，只看人称：每次说的人不一样，记忆帮不上
-    let isSettled = Self.isSettled(first.text, for: input)
+    let isSentence = first.text.count >= AppleJudge.sentence
+    let others = rime.suggestions.dropFirst().prefix(isSentence ? 8 : 40).filter { !$0.isCorrection }.map(\.text)
+    // 整句一直这么写的，只看人称：每次说的人不一样，记忆帮不上。短词照问，但不会越过常用的
+    let isSettled = isSentence && Self.isSettled(first.text, for: input)
 
     let typing = rime.userInputKey
-    work = Task { [weak self, pause] in
+    work = Task { [weak self, pause, rime] in
+      // 等回答时键盘可能关掉，rime 先留着，不然会崩
+      defer { withExtendedLifetime(rime) {} }
       try? await Task.sleep(nanoseconds: pause)
       guard !Task.isCancelled, let self = self else { return }
       guard self.isReady() else { return self.note("没有问：\(AppleJudge.problem ?? "现在不能用")") }
       let context = AppleJudge.context(self.textBefore(), typing: typing)
       guard context.count >= 2 else { return self.note("没有问：光标前面没有字，没法按上文判断") }
       // 整句难得有同样长的别的写法，把句子里的词逐个换成同音的
-      var options = AppleJudge.options(first: first.text, others: others, homophones: isSettled ? [] : self.homophones(in: first.text, typing: typing))
+      var options = AppleJudge.options(first: first.text, others: others, homophones: isSettled ? [] : self.homophones(in: first.text, typing: typing), isFull: Self.isFull(typing))
       if isSettled { options = options.filter { AppleJudge.onlyPersonDiffers($0, first.text) } }
       guard options.count > 1 else { return self.note(isSettled ? "没有问：这个写法你一直在用" : "没有问：没有同音的写法可挑") }
       let start = Date()
       do {
         let answer = try await self.choose(context, options)
         guard !Task.isCancelled else { return }
-        self.note("用时 \(Int(Date().timeIntervalSince(start) * 1000)) 毫秒，\(answer == nil || answer == first.text ? "没有改动" : "换了首选")")
-        guard let answer = answer, answer != first.text, AssistantSettings.usesAppleJudge, self.canReorder(),
+        let took = "用时 \(Int(Date().timeIntervalSince(start) * 1000)) 毫秒"
+        guard let answer = answer, answer != first.text else { return self.note("\(took)，没有改动") }
+        guard AssistantSettings.usesAppleJudge, self.canReorder(),
               self.rime.getInputKeys() == input, self.rime.suggestions.first?.id == first.id else { return }
-        let old = self.rime.suggestions, new = Self.putting(answer, first: old)
-        self.replaced = (old, new[0].id, Date())
+        let old = self.rime.suggestions
+        let place = Self.place(of: answer, in: old.map(\.text), used: Self.used, row: self.row(), isFull: Self.isFull(typing))
+        self.note("\(took)，\(place == 0 ? "换了首选" : "放在第 \(place + 1) 个")")
+        let new = Self.putting(answer, at: place, in: old)
+        self.replaced = (old, new[place].id, Date())
         self.rime.suggestions = new
       } catch {
         guard !Task.isCancelled else { return }
@@ -113,14 +123,41 @@ final class AppleCalibrator {
     AssistantSettings.appleJudgeNote = "\(time) \(text)"
   }
 
-  /// 挑中的排到最前；引擎里没有的写法就补一个
-  static func putting(_ text: String, first list: [CandidateSuggestion]) -> [CandidateSuggestion] {
+  // MARK: 排在第几个
+
+  /// 挑中的放到这个位置，首选的底色仍在第一个；引擎里没有的写法就补一个
+  static func putting(_ text: String, at place: Int, in list: [CandidateSuggestion]) -> [CandidateSuggestion] {
     var rest = list
     var item = rest.firstIndex { $0.text == text && !$0.isCorrection }.map { rest.remove(at: $0) }
       ?? CandidateSuggestion(index: -1, label: "", text: text)
     item.id = UUID()
     item.additionalInfo[mark] = true
-    return RimeContext.renumbered([item] + rest, highlightsFirst: true)
+    rest.insert(item, at: min(place, rest.count))
+    return RimeContext.renumbered(rest, highlightsFirst: true)
+  }
+
+  /// 有把握的排第一。没把握的不动首选，排在自己选过更多次的词后面，但总在第一行里，也不会比原来更靠后
+  static func place(of answer: String, in list: [String], used: [String: Int], row: Int, isFull: Bool) -> Int {
+    guard let first = list.first, !isSure(answer, over: first, used: used, isFull: isFull) else { return 0 }
+    let rest = list.filter { $0 != answer }, last = max(1, row - 1), mine = used[answer] ?? 0
+    let mostUsed = rest.prefix(last).lastIndex { used[$0] ?? 0 > mine } ?? 0
+    return max(1, min(mostUsed + 1, last, list.firstIndex(of: answer) ?? .max))
+  }
+
+  /// 整句和他、她、它信得过。一两个词看不出多少意思，它又不管哪个词常用，所以还要看自己用过几次、平常有多常用
+  static func isSure(_ answer: String, over first: String, used: [String: Int], isFull: Bool) -> Bool {
+    if first.count >= AppleJudge.sentence || AppleJudge.onlyPersonDiffers(answer, first) { return true }
+    guard isFull else { return false }
+    let mine = used[answer] ?? 0, its = used[first] ?? 0
+    if mine > 0 || its >= 2 { return mine * 2 >= its }
+    guard let new = WordFrequency.of(answer), let old = WordFrequency.of(first) else { return false }
+    // 至少有原来那个一半常用
+    return new >= old - 0.3
+  }
+
+  /// 每个音节都打全了，不是只打声母
+  static func isFull(_ typing: String) -> Bool {
+    typing.split(separator: " ").allSatisfy { $0.utf8.contains(where: WordTrie.vowels.contains) }
   }
 
   // MARK: 刚换上的一瞬间
@@ -132,7 +169,7 @@ final class AppleCalibrator {
   func undoIfTooSoon() {
     guard let replaced = replaced else { return }
     self.replaced = nil
-    guard Date().timeIntervalSince(replaced.time) < grace, rime.suggestions.first?.id == replaced.new else { return }
+    guard Date().timeIntervalSince(replaced.time) < grace, rime.suggestions.contains(where: { $0.id == replaced.new }) else { return }
     rime.suggestions = replaced.list
   }
 
@@ -159,6 +196,11 @@ final class AppleCalibrator {
   }
 
   private static var memory: [String: [String: Int]] { defaults.dictionary(forKey: name) as? [String: [String: Int]] ?? [:] }
+
+  /// 每个词一共用过几次，不管当时打的是全拼还是简拼
+  static var used: [String: Int] {
+    memory.values.reduce(into: [:]) { all, words in all.merge(words, uniquingKeysWith: +) }
+  }
 
   /// 这串拼音一直只用这一个写法，就听输入记忆的；两种写法都用过，才需要看前文
   static func isSettled(_ text: String, for input: String) -> Bool {

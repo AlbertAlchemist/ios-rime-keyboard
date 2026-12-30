@@ -143,6 +143,14 @@ public final class KeyboardPreviewViewController: UIViewController {
       textView.text = "我姐姐刚下飞机，"
       keyboard.rimeContext.calibratorPrepare()
       DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in self?.type("tashuoyoudianlei") }
+    case "apple-initials", "apple-used", "apple-new":
+      // 只打声母：真的模型；挑中的排在自己选过的几个后面；都没选过时放第二
+      AssistantSettings.usesAppleJudge = true
+      textView.text = "你饿不饿，我们先去"
+      if name == "apple-used" { keyboard.simulateJudge(used: ["吃饭": 6, "出发": 5, "充分": 3, "处罚": 3, "成分": 3, "采访": 4, "惩罚": 3], for: "cf") }
+      if name == "apple-new" { keyboard.simulateJudge(used: [:], for: "cf") }
+      keyboard.rimeContext.calibratorPrepare()
+      DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in self?.type("cf") }
     case "arrange", "arrange-moved", "arrange-expand":
       // 打 w：整理中；把第三个拖到第一个并整理好；展开后整理
       type("w")
