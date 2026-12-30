@@ -109,7 +109,7 @@ public class StanderSystemKeyboard: KeyboardTouchView {
     super.init(frame: .zero)
 
     setupKeyboardView()
-    reassign = { [weak self] in self?.chooseKey($0, nearest: $1, held: $2) ?? $1 }
+    touched = { [weak self] in self?.note($0, on: $1) }
     let handwriting = keyboardContext.handwriting
     handwriting.proxy = { [weak keyboardContext] in keyboardContext?.textDocumentProxy }
     handwriting.composition = { [weak rimeContext] in rimeContext?.userInputKey ?? "" }
@@ -119,30 +119,14 @@ public class StanderSystemKeyboard: KeyboardTouchView {
     self.handwriting = handwriting
   }
 
-  /// 打拼音时，按在两键交界处的归到更可能的那个字母
-  private func chooseKey(_ point: CGPoint, nearest: KeyboardButton, held: [KeyboardButton]) -> KeyboardButton {
-    let adjusts = AssistantSettings.adjustsKeyArea, corrects = AssistantSettings.suggestsNeighborKeys
-    guard adjusts || corrects, rimeContext.acceptsPinyin,
+  /// 打字时记下每一下按在哪里，见 KeyCorrection
+  private func note(_ point: CGPoint, on pressed: KeyboardButton) {
+    guard AssistantSettings.suggestsNeighborKeys, rimeContext.asciiMode || rimeContext.acceptsPinyin,
           keyboardContext.keyboardType.isChinesePrimaryKeyboard || keyboardContext.keyboardType.isCustom,
-          let letter = nearest.pinyinLetter
-    else { return nearest }
-    var buttons: [Character: KeyboardButton] = [:]
-    var keys: [KeyCorrection.Key] = []
-    for button in keyboardRows.joined() {
-      guard let letter = button.pinyinLetter, !button.frame.isEmpty else { continue }
-      buttons[letter] = button
-      keys.append(.init(letter: letter, frame: button.frame))
-    }
-    // 两个拇指交替打字时，上一个键还没松开，也算打过了
-    let typed = rimeContext.getInputKeys() + held.compactMap(\.pinyinLetter).prefix(1)
-    let touch = KeyCorrection.resolve(
-      point,
-      nearest: .init(letter: letter, frame: nearest.frame),
-      keys: keys,
-      typed: adjusts ? typed : nil
-    )
-    if corrects { rimeContext.typos.note(touch) }
-    return buttons[touch.letter] ?? nearest
+          let letter = pressed.letter, !pressed.frame.isEmpty
+    else { return }
+    let keys = keyboardRows.joined().compactMap { button in button.letter.map { KeyCorrection.Key(letter: $0, frame: button.frame) } }
+    rimeContext.typos.note(KeyCorrection.touch(point, on: .init(letter: letter, frame: pressed.frame), keys: keys.filter { !$0.frame.isEmpty }))
   }
 
   deinit {
@@ -344,9 +328,9 @@ public class StanderSystemKeyboard: KeyboardTouchView {
 }
 
 private extension KeyboardButton {
-  /// 小写字母键上的字母
-  var pinyinLetter: Character? {
-    guard case .character(let text) = item.action, text.count == 1, let letter = text.first, ("a" ... "z").contains(letter) else { return nil }
+  /// 字母键上的字母，一律小写
+  var letter: UInt8? {
+    guard case .character(let text) = item.action, text.utf8.count == 1, let letter = text.lowercased().utf8.first, (97 ... 122).contains(letter) else { return nil }
     return letter
   }
 }
@@ -354,11 +338,12 @@ private extension KeyboardButton {
 #if DEBUG
 extension StanderSystemKeyboard {
   /// 截图和测试用：按在某个键上，往右偏几分之几个键宽，返回判定的字母
-  func simulatePress(_ letter: Character, lean: CGFloat) -> Character? {
-    guard let button = keyboardRows.joined().first(where: { $0.pinyinLetter == letter }) else { return nil }
+  func simulatePress(_ letter: Character, lean: CGFloat) -> String? {
+    guard let button = keyboardRows.joined().first(where: { $0.letter == letter.asciiValue }) else { return nil }
     let point = CGPoint(x: button.frame.midX + button.frame.width * lean, y: button.frame.midY)
-    guard let nearest = findNearestView(point) as? KeyboardButton else { return nil }
-    return chooseKey(point, nearest: nearest, held: []).pinyinLetter
+    guard let nearest = findNearestView(point) as? KeyboardButton, let pressed = nearest.letter else { return nil }
+    note(point, on: nearest)
+    return String(UnicodeScalar(pressed))
   }
 }
 
@@ -370,7 +355,7 @@ public extension KeyboardInputViewController {
     }
     guard let keyboard = find(view) else { return }
     for (letter, lean) in presses {
-      if let chosen = keyboard.simulatePress(letter, lean: lean) { insertText(String(chosen)) }
+      if let pressed = keyboard.simulatePress(letter, lean: lean) { insertText(pressed) }
     }
   }
 

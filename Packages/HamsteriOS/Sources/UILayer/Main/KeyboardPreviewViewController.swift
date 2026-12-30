@@ -2,7 +2,7 @@
 //  KeyboardPreviewViewController.swift
 //
 //  只在调试版里有：把键盘直接放进 App 里显示，给云端自动截图用。
-//  启动参数 -preview keys|typing|commit|expand|busy|numbers|more|edit|clipboard|translate|voice|emoji|assistant|toolbar|custom|custom-more|live|live-send|live-style|debug|correction|typo|area|mcp|language|language-on|language-off|all-tools
+//  启动参数 -preview keys|typing|commit|expand|busy|numbers|more|edit|clipboard|translate|voice|emoji|assistant|toolbar|custom|custom-more|live|live-send|live-style|debug|correction|typo|typo-sentence|typo-english|typo-english-done|typo-english-undo|mcp|language|language-on|language-off|all-tools
 //
 
 #if DEBUG
@@ -49,6 +49,8 @@ public final class KeyboardPreviewViewController: UIViewController {
     SkinStore.current = options.string(forKey: "skin")
     KeyboardFonts.selected = options.string(forKey: "font")
     KeyFont.shared.start()
+    // 没下载的字体就像点了它一样去下载
+    if let font = options.string(forKey: "font") { KeyFont.shared.choose(font) }
   }
 
   @available(*, unavailable)
@@ -114,14 +116,24 @@ public final class KeyboardPreviewViewController: UIViewController {
 
   private func act() {
     let context = keyboard.keyboardContext
+    // 刚打过英文的话键盘会接着英文，截图要固定
+    if keyboard.rimeContext.asciiMode != name.hasPrefix("typo-english") { keyboard.rimeContext.switchEnglishChinese() }
     switch name {
     case "typing", "busy": type("nihao")
     case "typo":
-      // 关掉触控调整，看邻键候选
-      AssistantSettings.adjustsKeyArea = false
-      keyboard.simulatePresses([("n", 0), ("i", 0), ("h", 0), ("s", -0.4), ("o", 0)])
-      AssistantSettings.adjustsKeyArea = true
-    case "area": keyboard.simulatePresses([("n", 0), ("i", 0), ("h", 0), ("s", -0.45), ("o", 0)])
+      // 想打 nihao，a 按到了 s 上
+      keyboard.simulatePresses([("n", 0), ("i", 0), ("h", 0), ("s", -0.48), ("o", 0)])
+    case "typo-sentence":
+      // 想打 women mingtian qu chifan，按偏了三下
+      keyboard.simulatePresses("womenmingtianquchifan".enumerated().map { index, letter in
+        index == 4 ? ("b", 0.48) : index == 10 ? ("u", 0.48) : index == 18 ? ("g", -0.48) : (letter, 0)
+      })
+    case "typo-english", "typo-english-done", "typo-english-undo":
+      keyboard.simulatePresses([("t", 0), ("o", 0), ("m", 0), ("o", 0), ("r", 0), ("r", 0), ("p", -0.48), ("w", 0)])
+      guard name != "typo-english" else { return }
+      DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in _ = self?.keyboard.insertText(" ") }
+      guard name == "typo-english-undo" else { return }
+      DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in self?.keyboard.deleteBackward() }
     case "expand":
       type("nihao")
       DispatchQueue.main.asyncAfter(deadline: .now() + 1) { context.candidatesViewState = .expand }
@@ -174,7 +186,9 @@ public final class KeyboardPreviewViewController: UIViewController {
     case "voice":
       context.voiceInput.start(holding: false)
       context.toolPanel = .voice
-    case "emoji": context.setKeyboardType(.emojis)
+    case "emoji": // 真的去点工具栏上的按钮
+      func find(_ view: UIView) -> UIButton? { (view as? UIButton).flatMap { $0.accessibilityLabel == "表情" ? $0 : nil } ?? view.subviews.lazy.compactMap(find).first }
+      find(keyboard.view)?.sendActions(for: .touchUpInside)
     default: break
     }
   }

@@ -1,5 +1,6 @@
 import Foundation
 import HamsterKit
+import RimeKit
 
 /// 打字停顿时，让 Apple 智能按上文校准首选。
 ///
@@ -45,16 +46,14 @@ final class AppleCalibrator {
     cancel()
     typed = rime.getInputKeys()
     guard AssistantSettings.usesAppleJudge, rime.acceptsPinyin, Date() > restsUntil,
-          let first = rime.suggestions.first, first.index >= 0, first.isAutocomplete, first.text.count >= 2,
+          let first = rime.suggestions.first, first.index >= 0, first.isAutocomplete, !first.isCorrection, first.text.count >= 2,
           // 已经选定前几个字的、光标在中间的不管
           !rime.userInputKey.isEmpty, rime.userInputKey.unicodeScalars.allSatisfy(\.isASCII) else { return }
     let input = rime.getInputKeys()
     guard rime.getCaretPosition() == input.utf8.count, PinnedCandidates[input].isEmpty else { return }
     let others = rime.suggestions.dropFirst().prefix(8).filter { !$0.isCorrection }.map(\.text)
-    var options = AppleJudge.options(first: first.text, others: others)
     // 输入记忆已经认定首选时，只看人称：每次说的人不一样，记忆帮不上
-    if Self.isSettled(first.text, for: input) { options = options.filter { AppleJudge.onlyPersonDiffers($0, first.text) } }
-    guard options.count > 1 else { return }
+    let isSettled = Self.isSettled(first.text, for: input)
 
     let typing = rime.userInputKey
     work = Task { [weak self, pause] in
@@ -62,7 +61,11 @@ final class AppleCalibrator {
       guard !Task.isCancelled, let self = self else { return }
       guard self.isReady() else { return self.note("没有问：\(AppleJudge.problem ?? "现在不能用")") }
       let context = AppleJudge.context(self.textBefore(), typing: typing)
-      guard context.count >= 2 else { return }
+      guard context.count >= 2 else { return self.note("没有问：光标前面没有字，没法按上文判断") }
+      // 整句难得有同样长的别的写法，把句子里的词逐个换成同音的
+      var options = AppleJudge.options(first: first.text, others: others, homophones: isSettled ? [] : self.homophones(in: first.text, typing: typing))
+      if isSettled { options = options.filter { AppleJudge.onlyPersonDiffers($0, first.text) } }
+      guard options.count > 1 else { return self.note(isSettled ? "没有问：这个写法你一直在用" : "没有问：没有同音的写法可挑") }
       let start = Date()
       do {
         let answer = try await self.choose(context, options)
@@ -75,10 +78,34 @@ final class AppleCalibrator {
         self.rime.suggestions = new
       } catch {
         guard !Task.isCancelled else { return }
+        let reason = String(describing: error)
+        // 有时把平常的话误当成不合适的内容，只跳过这一句
+        if AppleJudge.isRefusal(reason) { return self.note("没有回答：系统不肯判断这一句") }
         self.restsUntil = Date().addingTimeInterval(10)
-        self.note("没有成功：\(String(describing: error).prefix(80))")
+        self.note("没有成功：\(reason.prefix(80))")
       }
     }
+  }
+
+  /// 句子里两个字以上的词，换成同音的，得到整句的别种写法。常用的在前面
+  private func homophones(in text: String, typing: String) -> [String] {
+    let syllables = typing.split(separator: " ").map(String.init), letters = Array(text)
+    guard letters.count >= AppleJudge.sentence, syllables.count == letters.count else { return [] }
+    let input = rime.getInputKeys()
+    var found: [(rank: Int, text: String)] = [], length = input.utf8.count
+    for range in AppleJudge.words(in: text) where range.count >= 2 {
+      let keys = syllables[range].joined()
+      guard Rime.shared.replaceInputKeys(keys, startPos: 0, count: length) else { continue }
+      length = keys.utf8.count
+      let word = String(letters[range])
+      let others = Rime.shared.candidateListWithIndex(index: 0, andCount: 6).map(\.text).filter { $0.count == range.count && $0 != word }
+      for (rank, other) in others.prefix(2).enumerated() {
+        found.append((rank, String(letters[..<range.lowerBound]) + other + String(letters[range.upperBound...])))
+      }
+    }
+    // 借用同一个输入法会话，查完换回来
+    if length != input.utf8.count || Rime.shared.getInputKeys() != input { _ = Rime.shared.replaceInputKeys(input, startPos: 0, count: length) }
+    return found.enumerated().sorted { ($0.element.rank, $0.offset) < ($1.element.rank, $1.offset) }.map(\.element.text)
   }
 
   private func note(_ text: String) {
@@ -112,7 +139,7 @@ final class AppleCalibrator {
   // MARK: 输入记忆
 
   /// 一串拼音用过哪些写法，各几次。自己改选的算两次
-  private var typed = ""
+  var typed = ""
   private var weight = 1
 
   func selected(_ suggestion: CandidateSuggestion, at position: Int) {

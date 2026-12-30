@@ -17,7 +17,7 @@ public class InputCalloutView: ShapeView {
   private var oldFrame: CGRect = .zero
 
   private let label: UILabel = {
-    let label = UILabel()
+    let label = KeyTextLabel()
     label.textAlignment = .center
     label.adjustsFontSizeToFitWidth = true
     label.minimumScaleFactor = 0.5

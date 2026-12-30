@@ -28,8 +28,8 @@ public class KeyboardTouchView: NibLessView {
   /// UITouch 所属的按键
   private var touchOnButton: [UITouch: UIView] = [:]
 
-  /// 按下时可以改判给旁边的键。参数：落点、最近的键、还按着没松开的键
-  var reassign: ((CGPoint, KeyboardButton, [KeyboardButton]) -> KeyboardButton)?
+  /// 按下时告诉外面落点和按到的键，旁键纠错要用
+  var touched: ((CGPoint, KeyboardButton) -> Void)?
 
   /// 直接在按键上手写。没有设置的键盘只打字
   var handwriting: Handwriting?
@@ -83,11 +83,8 @@ public class KeyboardTouchView: NibLessView {
         handwriting.beginStroke(points(of: touch, event))
         continue
       }
-      guard var button = findNearestView(point) else { continue }
-      if let key = button as? KeyboardButton, let reassign = reassign {
-        let chosen = reassign(point, key, touchOnButton.values.compactMap { $0 as? KeyboardButton })
-        button = chosen
-      }
+      guard let button = findNearestView(point) else { continue }
+      if let key = button as? KeyboardButton { touched?(point, key) }
       // 一根手指偶尔会被识别成同时落下的两个触点，只算一次
       if let began = (button as? KeyboardButton)?.touchBeginTimestamp, touchOnButton.values.contains(button),
          touch.timestamp - began < Self.duplicateInterval { continue }

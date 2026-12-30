@@ -63,6 +63,9 @@ class KeyboardToolbarView: NibLessView {
   /// 执行一个功能，工具栏和「更多」共用
   func perform(_ item: KeyboardTool) {
     switch item {
+    case .emoji:
+      keyboardContext.toolPanel = nil
+      actionHandler.handle(.release, on: keyboardContext.keyboardType == .emojis ? .returnLastKeyboard : .keyboardType(.emojis))
     case .clipboard: toggle(.clipboard)
     case .edit: toggle(.edit)
     case .translate:
@@ -170,6 +173,8 @@ class KeyboardToolbarView: NibLessView {
       // 这两个图标本身偏高，收一点才和别的一样大
       let isTall = [KeyboardTool.clipboard.symbol, KeyboardTool.edit.symbol].contains(symbol)
       let configuration = UIImage.SymbolConfiguration(pointSize: isTall ? iconSize * 0.87 : iconSize, weight: .light)
+      // 笑脸在深色下会自动变成实心，和别的不搭
+      if symbol == KeyboardTool.emoji.symbol { button.overrideUserInterfaceStyle = .light }
       button.setImage(UIImage(systemName: symbol, withConfiguration: configuration) ?? UIImage(systemName: fallback, withConfiguration: configuration), for: .normal)
     }
     let width = button.widthAnchor.constraint(equalToConstant: Self.buttonWidth)

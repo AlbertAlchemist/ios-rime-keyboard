@@ -31,13 +31,24 @@ public final class KeyFont: ObservableObject {
   func choose(_ id: String?) {
     problem = ""
     guard let id = id, KeyboardFonts.needsDownload(id) else { return apply(id) }
-    // Journal 和圆体的英文部分是系统自带的，可以先用上
-    if [KeyboardFonts.journal, KeyboardFonts.rounded].contains(id) { apply(id) }
-    guard progress[id] == nil else { return }
+    // 衬线和圆体的英文部分是系统自带的，可以先用上
+    if [KeyboardFonts.serif, KeyboardFonts.rounded].contains(id) { apply(id) }
+    download(id) { [weak self] in self?.apply(id) }
+  }
+
+  /// 只下载，不改自己选的字体。皮肤里指定的字体用
+  func download(_ id: String, done: (() -> Void)? = nil) {
+    guard KeyboardFonts.needsDownload(id), progress[id] == nil else { return }
     progress[id] = 0
-    KeyboardFonts.prepare(id, download: true, progress: { [weak self] in self?.progress[id] = $0 }) { [weak self] isReady in
-      self?.progress[id] = nil
-      if isReady { self?.apply(id) } else { self?.problem = "「\(KeyboardFonts.title(id))」没下载成，连上网再点一次" }
+    Task {
+      do {
+        try await KeyboardFonts.fetch(id) { [weak self] in self?.progress[id] = $0 }
+        progress[id] = nil
+        if let done = done { done() } else { refresh(); AppearanceSignal.post() }
+      } catch {
+        progress[id] = nil
+        problem = error.localizedDescription
+      }
     }
   }
 

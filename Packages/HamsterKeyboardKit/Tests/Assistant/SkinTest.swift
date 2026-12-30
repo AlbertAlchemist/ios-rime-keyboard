@@ -160,11 +160,11 @@ final class SkinTest: XCTestCase {
     }
     KeyboardFonts.selected = KeyboardFonts.system
     let plain = fonts()
-    KeyboardFonts.selected = KeyboardFonts.journal
-    let journal = fonts()
-    XCTAssertNotEqual(journal.key.fontName, plain.key.fontName)
-    XCTAssertEqual(journal.key.pointSize, plain.key.pointSize)
-    XCTAssertEqual(journal.candidate, plain.candidate)
+    KeyboardFonts.selected = KeyboardFonts.serif
+    let serif = fonts()
+    XCTAssertNotEqual(serif.key.fontName, plain.key.fontName)
+    XCTAssertEqual(serif.key.pointSize, plain.key.pointSize)
+    XCTAssertEqual(serif.candidate, plain.candidate)
     XCTAssertEqual(UIFont.systemFont(ofSize: 20).familyName, plain.key.familyName)
     KeyboardFonts.selected = "family:没有这个字体"
     XCTAssertEqual(fonts().key.fontName, plain.key.fontName)

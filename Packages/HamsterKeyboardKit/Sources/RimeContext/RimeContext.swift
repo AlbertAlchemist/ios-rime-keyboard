@@ -104,6 +104,11 @@ public class RimeContext {
   /// 这串拼音的每个字母是怎么按出来的，见 KeyCorrection
   @MainActor
   var typos = TypoTracker()
+  /// 见 AutoCorrection：刚自动改过的，和还原过、这次不再改的
+  @MainActor var undoable: UndoableCorrection?
+  @MainActor var refused: String?
+  /// 用户名、网址这些输入框不改英文
+  @MainActor lazy var allowsEnglishCorrection: () -> Bool = { true }
 
   /// 停顿时让 Apple 智能校准首选，见 AppleCalibrator
   @MainActor lazy var calibrator = AppleCalibrator(rime: self)
@@ -178,6 +183,7 @@ public extension RimeContext {
     self.userInputKey = ""
     self.selectCandidatePinyin = nil
     self.typos.align(with: "")
+    self.refused = nil
     self.suggestions.removeAll(keepingCapacity: false)
     Rime.shared.cleanComposition()
   }
@@ -708,6 +714,11 @@ public extension RimeContext {
    */
   @MainActor
   func tryHandleInputText(_ text: String) -> Bool {
+    rememberingCorrection(for: text) { handleInputText(text) }
+  }
+
+  @MainActor
+  private func handleInputText(_ text: String) -> Bool {
     calibrator.undoIfTooSoon()
     if let handled = selectPinned(for: text) { return handled }
     // 由rime处理全部符号
@@ -742,6 +753,12 @@ public extension RimeContext {
    */
   @MainActor
   func tryHandleInputCode(_ code: Int32, modifier: Int32 = 0) -> Bool {
+    let key = modifier != 0 ? "" : code == XK_space ? " " : code == XK_Return ? "\r" : ""
+    return rememberingCorrection(for: key) { handleInputCode(code, modifier: modifier) }
+  }
+
+  @MainActor
+  private func handleInputCode(_ code: Int32, modifier: Int32) -> Bool {
     calibrator.undoIfTooSoon()
     if code == XK_space, modifier == 0, let handled = selectPinned(for: " ") { return handled }
     // 由rime处理全部符号
@@ -799,7 +816,7 @@ public extension RimeContext {
     calibrator.inputChanged()
   }
 
-  // MARK: 邻键候选
+  // MARK: 旁键纠错，见 AutoCorrection
 
   /// 正在用全拼打中文
   @MainActor
@@ -807,37 +824,13 @@ public extension RimeContext {
     !asciiMode && KeyCorrection.supports(schema: currentSchema?.schemaId ?? "")
   }
 
-  /// 打出来的不成拼音、又有按偏的键时，把换键后的候选排在首选后面
-  @MainActor
-  private func insertCorrections(into candidates: [CandidateSuggestion]) -> [CandidateSuggestion] {
-    guard AssistantSettings.suggestsNeighborKeys, !useContextPaging, acceptsPinyin, !candidates.isEmpty else { return candidates }
-    let input = Rime.shared.getInputKeys()
-    typos.align(with: input)
-    // 已经选定了前半句，或光标不在末尾时不打扰
-    guard userInputKey.unicodeScalars.allSatisfy(\.isASCII), Rime.shared.getCaretPosition() == input.utf8.count,
-          let corrected = typos.corrected()
-    else { return candidates }
-
-    // 借用同一个输入法会话查一次，再换回原来的
-    guard Rime.shared.replaceInputKeys(corrected, startPos: 0, count: input.utf8.count) else { return candidates }
-    let found = Rime.shared.candidateListWithIndex(index: 0, andCount: 2)
-    _ = Rime.shared.replaceInputKeys(input, startPos: 0, count: corrected.utf8.count)
-
-    let shown = Set(candidates.prefix(3).map(\.text))
-    let extra = found.enumerated().filter { !shown.contains($0.element.text) }.map { index, candidate in
-      CandidateSuggestion(index: index, label: "", text: candidate.text, subtitle: corrected, additionalInfo: [Self.correctedInputKey: corrected])
-    }
-    return Array(candidates.prefix(1)) + extra + Array(candidates.dropFirst())
-  }
-
-  static var correctedInputKey: String { "correctedInput" }
-
   /// 选候选栏里显示的第几个。换键后的候选要先把拼音改对，再选
   @MainActor
   func selectSuggestion(at position: Int) {
     calibrator.undoIfTooSoon()
     guard !useContextPaging, position < suggestions.count else { return selectCandidate(index: position) }
     let suggestion = suggestions[position]
+    noteChoice(suggestion)
     calibrator.selected(suggestion, at: position)
     if suggestion.index < 0 {
       // 引擎里没有这个写法，直接上屏，词频另外记
@@ -851,6 +844,7 @@ public extension RimeContext {
     if let corrected = suggestion.additionalInfo[Self.correctedInputKey] as? String {
       let input = Rime.shared.getInputKeys()
       guard Rime.shared.replaceInputKeys(corrected, startPos: 0, count: input.utf8.count) else { return }
+      calibrator.typed = corrected
     }
     selectCandidate(index: suggestion.index)
   }

@@ -119,6 +119,7 @@ struct SkinEditorView: View {
     }
     .sheet(item: $request) { ImagePickingView(request: $0).ignoresSafeArea() }
     .onAppear { model.reload() }
+    .onChange(of: model.skin.font) { if let id = $0 { KeyFont.shared.download(id) } }
     .onReceive(NotificationCenter.default.publisher(for: AppearanceSignal.received)) { _ in
       model.reload()
       KeyFont.shared.refresh()
@@ -126,7 +127,7 @@ struct SkinEditorView: View {
   }
 
   private var fonts: [String] {
-    var ids = [KeyboardFonts.system, KeyboardFonts.journal, KeyboardFonts.rounded] + KeyboardFonts.imported().map(\.id)
+    var ids = KeyboardFonts.builtIn + KeyboardFonts.imported().map(\.id)
     for id in [model.skin.font, KeyboardFonts.selected].compactMap({ $0 }) where !ids.contains(id) { ids.append(id) }
     return ids
   }

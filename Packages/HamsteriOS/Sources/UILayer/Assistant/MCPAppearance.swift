@@ -46,8 +46,8 @@ extension MCPService {
         guard let data = await MainActor.run(body: { KeyboardSnapshot.image(dark: isDark)?.pngData() }) else { throw MCPError("没画出来") }
         return [.image(data)]
       }),
-      MCPTool("list_fonts", "列出能用的按键字体。isReady 为 false 的是苹果提供、还没下载的", isReadOnly: true) { _ in
-        let fixed = [KeyboardFonts.system, KeyboardFonts.journal, KeyboardFonts.rounded].map { KeyboardFonts.Choice(id: $0, title: KeyboardFonts.title($0), isReady: !KeyboardFonts.needsDownload($0)) }
+      MCPTool("list_fonts", "列出能用的按键字体。isReady 为 false 的还没下载，set_font 时会下载", isReadOnly: true) { _ in
+        let fixed = KeyboardFonts.builtIn.map { KeyboardFonts.Choice(id: $0, title: KeyboardFonts.title($0), isReady: !KeyboardFonts.needsDownload($0)) }
         let own = KeyboardFonts.selected
         return json([
           "selected": own ?? "",
@@ -55,13 +55,10 @@ extension MCPService {
           "fonts": (fixed + KeyboardFonts.imported() + KeyboardFonts.installed() + KeyboardFonts.downloadable(chinese: false) + KeyboardFonts.downloadable(chinese: true)).map { ["id": $0.id, "title": $0.title, "isReady": $0.isReady] as [String: Any] },
         ])
       },
-      MCPTool("set_font", "换按键上的字的字体，候选词不变。没下载的会让手机从苹果下载。写空的表示跟随皮肤。自己的字体文件先用 write_file 写进 fonts", ["id": "字体编号，见 list_fonts"]) { arguments in
+      MCPTool("set_font", "换按键上的字的字体，候选词不变。没下载的会让手机下载（journal 来自作者网站，其他来自苹果）。写空的表示跟随皮肤。自己的字体文件先用 write_file 写进 fonts", ["id": "字体编号，见 list_fonts"]) { arguments in
         let id = try arguments.text("id")
         guard id.isEmpty || KeyboardFonts.exists(id) else { throw MCPError("没有这个字体") }
-        let isReady = await withCheckedContinuation { reply in
-          DispatchQueue.main.async { KeyboardFonts.prepare(id, download: true) { reply.resume(returning: $0) } }
-        }
-        guard isReady else { throw MCPError("没下载成，看看手机的网络") }
+        try await KeyboardFonts.fetch(id)
         KeyboardFonts.selected = id.isEmpty ? nil : id
         await KeyFont.shared.refresh()
         AppearanceSignal.post()

@@ -37,15 +37,21 @@ struct FontView: View {
           Text("Journal").tag(KeyboardFonts.journal)
         }
         .pickerStyle(.segmented)
-        if let progress = font.progress[KeyboardFonts.journal] { ProgressView("正在下载宋体……", value: progress).font(.footnote) }
+        if let progress = font.progress[KeyboardFonts.journal] {
+          ProgressView("正在下载 Journal……", value: progress).font(.footnote)
+        } else if font.active == KeyboardFonts.journal, KeyboardFonts.needsDownload(KeyboardFonts.journal) {
+          Button("下载 Journal") { font.choose(KeyboardFonts.journal) }
+        }
         if !font.problem.isEmpty { Text(font.problem).font(.footnote).foregroundColor(.red) }
       } footer: {
-        Text("只换按键上的字，候选词不变。Journal 是 New York 配宋体，像书里的正文。正开着的键盘马上就变。")
+        Text("只换按键上的字，候选词不变。Journal 是 Fontourist 的手写字体，个人和商业使用都免费，第一次选时从作者网站下载。正开着的键盘马上就变。")
       }
 
       Section {
         if KeyboardFonts.skin != nil { row(.init(id: "", title: "跟随皮肤：\(KeyboardFonts.title(KeyboardFonts.skin ?? ""))")) }
-        row(.init(id: KeyboardFonts.rounded, title: "圆体", isReady: !KeyboardFonts.needsDownload(KeyboardFonts.rounded)))
+        ForEach([KeyboardFonts.serif, KeyboardFonts.rounded], id: \.self) {
+          row(.init(id: $0, title: KeyboardFonts.title($0), isReady: !KeyboardFonts.needsDownload($0)))
+        }
         ForEach(imported) { item in
           row(item).swipeActions { Button("删除", role: .destructive) { removing = item } }
         }

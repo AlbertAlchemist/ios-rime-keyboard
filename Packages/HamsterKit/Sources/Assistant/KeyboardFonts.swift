@@ -23,9 +23,13 @@ public enum KeyboardFonts {
   }
 
   public static let system = "system"
-  /// New York 配宋体，像书和手账的正文
+  /// 手写字体，见 JournalFont
   public static let journal = "journal"
+  /// New York 配宋体，像书里的正文
+  public static let serif = "serif"
   public static let rounded = "rounded"
+
+  public static let builtIn = [system, journal, serif, rounded]
 
   private static var store: UserDefaults { .hamster }
 
@@ -62,7 +66,7 @@ public enum KeyboardFonts {
     lock.lock()
     defer { lock.unlock() }
     if let font = cache[key] { return font }
-    let font = descriptor(id, original, weight).map { UIFont(descriptor: $0, size: size) } ?? original
+    let font = descriptor(id, original, weight).map { fitted($0, id, original, weight) } ?? original
     cache[key] = font
     return font
   }
@@ -74,9 +78,39 @@ public enum KeyboardFonts {
     return font(ofSize: original.pointSize, weight: (traits?[.weight] as? CGFloat).map(UIFont.Weight.init(rawValue:)) ?? .regular)
   }
 
+  /// 手写体的小写字母常常很小，放大到看得清；补上的汉字缩回来，保持原来的大小
+  private static func fitted(_ found: UIFontDescriptor, _ id: String, _ original: UIFont, _ weight: UIFont.Weight) -> UIFont {
+    let size = original.pointSize, font = UIFont(descriptor: found, size: size)
+    let ratio = font.xHeight / original.xHeight
+    guard ratio < 0.8, !hasChinese(font) else { return font }
+    let scale = min(1.4, 0.8 / ratio)
+    let partner = needed(id).flatMap { isInstalled($0) && id == journal ? $0 : nil } ?? "PingFang SC"
+    let small = NSValue(cgAffineTransform: CGAffineTransform(scaleX: 1 / scale, y: 1 / scale))
+    return UIFont(descriptor: found.addingAttributes([.cascadeList: [family(partner, weight).addingAttributes([.matrix: small])]]), size: size * scale)
+  }
+
+  private static var longTails: [String: Bool] = [:]
+
+  /// 字母的尾巴是不是比字体自己写的行高还长
+  public static func hasLongTails(_ font: UIFont) -> Bool {
+    lock.lock()
+    defer { lock.unlock() }
+    if let known = longTails[font.fontName] { return known }
+    var characters = Array("gjpqy".utf16), glyphs = [CGGlyph](repeating: 0, count: 5)
+    CTFontGetGlyphsForCharacters(font as CTFont, &characters, &glyphs, 5)
+    let isLong = CTFontGetBoundingRectsForGlyphs(font as CTFont, .horizontal, glyphs, nil, 5).minY < font.descender - font.pointSize * 0.02
+    longTails[font.fontName] = isLong
+    return isLong
+  }
+
+  private static func hasChinese(_ font: UIFont) -> Bool {
+    var character = Array("换".utf16), glyph = CGGlyph()
+    return CTFontGetGlyphsForCharacters(font as CTFont, &character, &glyph, 1)
+  }
+
   private static func descriptor(_ id: String, _ original: UIFont, _ weight: UIFont.Weight) -> UIFontDescriptor? {
     switch id {
-    case journal: return original.fontDescriptor.withDesign(.serif)?.addingAttributes([.cascadeList: [family("Songti SC", weight)]])
+    case serif: return original.fontDescriptor.withDesign(.serif)?.addingAttributes([.cascadeList: [family("Songti SC", weight)]])
     case rounded: return original.fontDescriptor.withDesign(.rounded)?.addingAttributes([.cascadeList: [family("Yuanti SC", weight)]])
     default:
       guard let name = familyName(id) else { return nil }
@@ -91,8 +125,15 @@ public enum KeyboardFonts {
     UIFontDescriptor(fontAttributes: [.family: name, .traits: [UIFontDescriptor.TraitKey.weight: weight]])
   }
 
-  /// "family:字体族" 或 "file:文件名"
+  private static func isInstalled(_ name: String) -> Bool { UIFont(descriptor: family(name, .regular), size: 12).familyName == name }
+
+  /// Journal、"family:字体族" 或 "file:文件名"
   private static func familyName(_ id: String) -> String? {
+    if id == journal {
+      let files = JournalFont.installed
+      files.forEach(register)
+      return files.first.flatMap(names(in:))?.family
+    }
     if id.hasPrefix("family:") { return String(id.dropFirst(7)) }
     guard id.hasPrefix("file:") else { return nil }
     let url = folder.appendingPathComponent(String(id.dropFirst(5)))
@@ -129,16 +170,19 @@ public enum KeyboardFonts {
 
   /// 共享文件夹里的字体文件
   public static func imported() -> [Choice] {
+    importedFiles.compactMap { url in names(in: url).map { Choice(id: "file:\(url.lastPathComponent)", title: $0.title) } }
+  }
+
+  static var importedFiles: [URL] {
     let files = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
-    return files.filter { ["ttf", "otf", "ttc"].contains($0.pathExtension.lowercased()) }.sorted { $0.lastPathComponent < $1.lastPathComponent }.compactMap { url in
-      names(in: url).map { Choice(id: "file:\(url.lastPathComponent)", title: $0.title) }
-    }
+    return files.filter { ["ttf", "otf", "ttc"].contains($0.pathExtension.lowercased()) }.sorted { $0.lastPathComponent < $1.lastPathComponent }
   }
 
   public static func title(_ id: String) -> String {
     switch id {
     case system: return "原版"
     case journal: return "Journal"
+    case serif: return "衬线"
     case rounded: return "圆体"
     default:
       if id.hasPrefix("file:") { return names(in: folder.appendingPathComponent(String(id.dropFirst(5))))?.title ?? "字体文件不见了" }
@@ -148,7 +192,7 @@ public enum KeyboardFonts {
   }
 
   public static func exists(_ id: String) -> Bool {
-    [system, journal, rounded].contains(id) || imported().contains { $0.id == id } || id.hasPrefix("family:") && (known(String(id.dropFirst(7))) != nil || UIFont.familyNames.contains(String(id.dropFirst(7))))
+    builtIn.contains(id) || imported().contains { $0.id == id } || id.hasPrefix("family:") && (known(String(id.dropFirst(7))) != nil || UIFont.familyNames.contains(String(id.dropFirst(7))))
   }
 
   // MARK: - 苹果的可下载字体
@@ -167,18 +211,34 @@ public enum KeyboardFonts {
   /// 这个选项要用到哪个可下载的字体族
   private static func needed(_ id: String) -> String? {
     switch id {
-    case journal: return "Songti SC"
+    case journal: return "HanziPen SC"
+    case serif: return "Songti SC"
     case rounded: return "Yuanti SC"
     default: return id.hasPrefix("family:") ? String(id.dropFirst(7)) : nil
     }
   }
 
   public static func needsDownload(_ id: String) -> Bool {
+    if id == journal, JournalFont.installed.isEmpty { return true }
     guard let name = needed(id) else { return false }
-    return UIFont(descriptor: family(name, .regular), size: 12).familyName != name && known(name) != nil
+    return !isInstalled(name) && known(name) != nil
   }
 
-  /// 让系统备好字体。下载过的马上就好；download 为 false 时没下载过就作罢。结果在主线程返回
+  /// 没下载的下载好，手机上点了才调用。Journal 的字母在作者网站上，汉字和其他字体由苹果提供
+  @MainActor
+  public static func fetch(_ id: String, progress: @escaping (Double) -> Void = { _ in }) async throws {
+    if id == journal, JournalFont.installed.isEmpty {
+      do { try await JournalFont.download() } catch {
+        throw MCPError("Journal 没下载成：\(error.localizedDescription)。也可以把字体文件导入进来，再选 Journal")
+      }
+      clearCache()
+    }
+    let isReady = await withCheckedContinuation { reply in prepare(id, download: true, progress: progress) { reply.resume(returning: $0) } }
+    // 字母有了就能用，汉字没下成先用原版
+    guard isReady || id == journal else { throw MCPError("「\(title(id))」没下载成，连上网再点一次") }
+  }
+
+  /// 让系统备好苹果的字体。下载过的马上就好；download 为 false 时没下载过就作罢。结果在主线程返回
   public static func prepare(_ id: String, download: Bool, progress: @escaping (Double) -> Void = { _ in }, done: @escaping (Bool) -> Void) {
     guard let name = needed(id), needsDownload(id) else { return done(true) }
     let items = downloadableDescriptors().filter { CTFontDescriptorCopyAttribute($0, kCTFontFamilyNameAttribute) as? String == name }
@@ -210,7 +270,7 @@ public enum KeyboardFonts {
     CTFontManagerRegisterFontsForURL(url as CFURL, .process, nil)
   }
 
-  private static func names(in url: URL) -> (family: String, title: String)? {
+  static func names(in url: URL) -> (family: String, title: String)? {
     guard let item = (CTFontManagerCreateFontDescriptorsFromURL(url as CFURL) as? [CTFontDescriptor])?.first,
           let family = CTFontDescriptorCopyAttribute(item, kCTFontFamilyNameAttribute) as? String else { return nil }
     return (family, CTFontDescriptorCopyLocalizedAttribute(item, kCTFontFamilyNameAttribute, nil) as? String ?? family)
@@ -223,6 +283,7 @@ public enum KeyboardFonts {
     let target = folder.appendingPathComponent(url.lastPathComponent)
     if FileManager.default.fileExists(atPath: target.path) { try FileManager.default.removeItem(at: target) }
     try FileManager.default.copyItem(at: url, to: target)
+    clearCache()
     return "file:\(target.lastPathComponent)"
   }
 
@@ -232,6 +293,7 @@ public enum KeyboardFonts {
     CTFontManagerUnregisterFontsForURL(url as CFURL, .process, nil)
     registered.remove(url.path)
     try FileManager.default.removeItem(at: url)
+    clearCache()
     if selected == id { selected = nil }
   }
 }

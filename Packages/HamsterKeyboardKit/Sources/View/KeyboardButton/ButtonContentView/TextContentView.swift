@@ -29,7 +29,7 @@ public class TextContentView: NibLessView {
 
   /// 按键 Label
   public lazy var label: UILabel = {
-    let label = UILabel(frame: .zero)
+    let label = KeyTextLabel(frame: .zero)
     label.textAlignment = .center
     label.adjustsFontSizeToFitWidth = true
     label.minimumScaleFactor = 0.5

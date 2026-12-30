@@ -88,13 +88,13 @@ public enum AssistantSettings {
     set { store.set(newValue, forKey: "assistant.appleJudgeNote") }
   }
 
-  /// 按键纠错：手指落在两键交界处时，按拼音判断是哪个
-  public static var adjustsKeyArea: Bool {
-    get { flag("assistant.adjustsKeyArea", default: true) }
-    set { store.set(newValue, forKey: "assistant.adjustsKeyArea") }
+  /// 按键纠错：有把握时直接改，按空格上屏的就是改好的。关掉时只排在第二个
+  public static var autoCorrects: Bool {
+    get { flag("assistant.autoCorrects", default: true) }
+    set { store.set(newValue, forKey: "assistant.autoCorrects") }
   }
 
-  /// 按键纠错：打出不成拼音的内容时，补上换成旁边键的候选
+  /// 按键纠错：打错成旁边的键时，补上改好的候选。中英文都管
   public static var suggestsNeighborKeys: Bool {
     get { flag("assistant.suggestsNeighborKeys", default: true) }
     set { store.set(newValue, forKey: "assistant.suggestsNeighborKeys") }

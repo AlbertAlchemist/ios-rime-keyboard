@@ -27,9 +27,15 @@ final class AppleCalibratorTest: XCTestCase {
   }
 
   func testOptions() {
-    XCTAssertEqual(AppleJudge.options(first: "他说他累了", others: ["他说", "她说他累了"]), ["他说他累了", "她说她累了", "它说它累了", "她说他累了"])
+    XCTAssertEqual(AppleJudge.options(first: "他说他累了", others: ["他说", "她说他累了"]), ["他说他累了", "她说她累了", "它说它累了"])
     XCTAssertEqual(AppleJudge.options(first: "事实", others: ["实时", "实施", "是", "时事", "史诗", "失实"]), ["事实", "实时", "实施", "时事", "史诗"])
     XCTAssertEqual(AppleJudge.options(first: "今天天气不错", others: ["今天"]), ["今天天气不错"])
+    // 整句：最多三个，人称在前，后面是换了同音词的；夹着英文和表情的不要
+    XCTAssertEqual(AppleJudge.options(first: "今天的公式很多", others: ["今天的公式很😀"], homophones: ["今天的公事很多", "今天的攻势很多", "今天的宫室很多"]), ["今天的公式很多", "今天的公事很多", "今天的攻势很多"])
+    XCTAssertEqual(AppleJudge.options(first: "他说他累了", others: [], homophones: ["他睡他累了"]), ["他说他累了", "她说她累了", "它说它累了"])
+    XCTAssertEqual(AppleJudge.words(in: "今天的公式很多").map(\.count).reduce(0, +), 7)
+    XCTAssertTrue(AppleJudge.isRefusal("guardrailViolation(May contain unsafe content)"))
+    XCTAssertFalse(AppleJudge.isRefusal("rateLimited"))
     XCTAssertTrue(AppleJudge.onlyPersonDiffers("他来了", "她来了"))
     XCTAssertFalse(AppleJudge.onlyPersonDiffers("事实", "实时"))
     XCTAssertEqual(AppleJudge.context("你好。\n我姐姐到了ta shuo", typing: "ta shuo"), "你好。 我姐姐到了")
@@ -156,6 +162,22 @@ final class AppleCalibratorTest: XCTestCase {
     try await type("shishi")
     XCTAssertTrue(asked.isEmpty)
     AssistantSettings.usesAppleJudge = true
+
+    // 整句：换同音词来问；借用过引擎以后，正在打的不能变
+    answer = { _, options in options.last }
+    try await type("jintiandegongshihenduo")
+    XCTAssertEqual(asked.count, 1)
+    XCTAssertEqual(asked.first?.1.count, 3, "\(asked)")
+    XCTAssertEqual(rime.getInputKeys(), "jintiandegongshihenduo")
+    let sentence = try XCTUnwrap(asked.first?.1.last)
+    XCTAssertEqual(rime.suggestions.first?.text, sentence)
+    XCTAssertTrue(rime.tryHandleInputCode(XK_space))
+    XCTAssertEqual(rime.commitText, sentence)
+
+    // 系统误以为内容不合适：只跳过这一句，下一句照问
+    judge.choose = { _, _ in throw NSError(domain: "guardrailViolation", code: 1) }
+    try await type("shishi")
+    XCTAssertTrue(AssistantSettings.appleJudgeNote.contains("没有回答"))
 
     // 出错以后歇一会儿，打字照常
     judge.choose = { _, _ in throw CancellationError() }

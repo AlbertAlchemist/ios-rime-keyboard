@@ -118,6 +118,10 @@ open class KeyboardInputViewController: UIInputViewController, KeyboardControlle
   private func setupTranslator() {
     rimeContext.calibrator.textBefore = { [weak self] in self?.mainTextDocumentProxy.documentContextBeforeInput ?? "" }
     rimeContext.calibrator.prepare()
+    rimeContext.allowsEnglishCorrection = { [weak self] in
+      guard let proxy = self?.mainTextDocumentProxy, proxy.autocorrectionType != .no else { return false }
+      return ![.emailAddress, .URL, .asciiCapable].contains(proxy.keyboardType ?? .default)
+    }
     let translator = keyboardContext.translator
     translator.host = { [weak self] in self?.mainTextDocumentProxy }
     translator.hasAccess = { [weak self] in self?.hasFullAccess ?? true }
@@ -658,6 +662,13 @@ open class KeyboardInputViewController: UIInputViewController, KeyboardControlle
   }
 
   open func deleteBackward() {
+    // 刚自动改过：换回原来打的
+    // 有的 App 会把直撇号换成弯的
+    if let undone = rimeContext.takeUndoable(),
+       textDocumentProxy.documentContextBeforeInput?.replacingOccurrences(of: "’", with: "'").hasSuffix(undone.inserted) == true {
+      textDocumentProxy.deleteBackward(times: undone.inserted.count)
+      return rimeContext.restore(undone.typed)
+    }
     guard !rimeContext.userInputKey.isEmpty else {
       // 联想词还显示着：收起，同时照常删字
       if rimeContext.isPredicting { rimeContext.reset() }

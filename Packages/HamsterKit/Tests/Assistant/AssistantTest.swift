@@ -22,7 +22,7 @@ final class AssistantTest: XCTestCase {
     XCTAssertFalse(KeyboardTool.standard.contains(.voice))
     XCTAssertEqual(KeyboardTool.parse([]), [])
     XCTAssertEqual(KeyboardTool.parse(["voice", "gone", "edit", "voice"]), [.voice, .edit])
-    XCTAssertEqual(KeyboardTool.hidden(from: [.voice, .edit]), [.clipboard, .language, .translate, .script, .apple, .settings, .dismiss])
+    XCTAssertEqual(KeyboardTool.hidden(from: [.voice, .edit]), [.emoji, .clipboard, .language, .translate, .script, .apple, .settings, .dismiss])
   }
 
   func testTranslateTarget() {

@@ -7,15 +7,16 @@
 import Foundation
 
 public enum KeyboardTool: String, CaseIterable, Identifiable {
-  case clipboard, edit, language, voice, translate, script, apple, settings, dismiss
+  case emoji, clipboard, edit, language, voice, translate, script, apple, settings, dismiss
 
   public var id: String { rawValue }
 
   /// 语音默认不占位置：按住空格就能说话
-  public static let standard: [KeyboardTool] = [.clipboard, .edit, .language, .dismiss]
+  public static let standard: [KeyboardTool] = [.emoji, .clipboard, .edit, .language, .dismiss]
 
   public var title: String {
     switch self {
+    case .emoji: return "表情"
     case .clipboard: return "剪贴板"
     case .edit: return "编辑"
     case .language: return "中英切换"
@@ -30,6 +31,7 @@ public enum KeyboardTool: String, CaseIterable, Identifiable {
 
   public var symbol: String {
     switch self {
+    case .emoji: return "face.smiling"
     case .clipboard: return "clipboard"
     case .edit: return "character.cursor.ibeam"
     case .language: return "globe"

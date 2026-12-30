@@ -129,8 +129,9 @@ extension RimeContext {
   @MainActor
   func selectPinned(for text: String) -> Bool? {
     guard !useContextPaging, !userInputKey.isEmpty, text.count == 1, let first = suggestions.first else { return nil }
+    applyEnglishCorrection(for: text)
     if text == " " || (acceptsPinyin && ",.?!:，。？！：、；".contains(text)) {
-      guard first.isAutocomplete, first.index != 0 else { return nil }
+      guard first.isAutocomplete, first.index != 0 || first.isCorrection else { return nil }
       selectSuggestion(at: 0)
       // 标点接着交给引擎
       return text == " " ? true : nil

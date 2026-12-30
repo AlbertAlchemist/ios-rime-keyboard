@@ -11,7 +11,7 @@ public extension Skin {
 
   name: 晚霞                 # 显示的名字
   author: 谁做的
-  font: journal              # 按键上的字，候选词不变。system、journal、rounded、"family:字体族"、"file:文件名"，见 list_fonts。用户自己选过字体时以用户的为准
+  font: journal              # 按键上的字，候选词不变。system、journal（手写）、serif（衬线）、rounded、"family:字体族"、"file:文件名"，见 list_fonts。用户自己选过字体时以用户的为准
 
   background:                # 背景图铺满整个键盘，多出来的裁掉，宽高比大约 1.45
     image: background.jpg

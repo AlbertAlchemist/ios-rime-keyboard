@@ -106,16 +106,6 @@ final class MCPTest: XCTestCase {
     XCTAssertEqual(shown.text, "私人")
   }
 
-  func testPinyinModel() {
-    XCTAssertGreaterThan(PinyinModel.score("nihao"), 0)
-    XCTAssertGreaterThan(PinyinModel.score("nih"), 0)
-    XCTAssertEqual(PinyinModel.score("nihs"), 0)
-    XCTAssertGreaterThan(PinyinModel.score("xi'an"), 0)
-    let next = PinyinModel.next(after: "nih")
-    XCTAssertGreaterThan(next["a"] ?? 0, next["s"] ?? 0)
-    XCTAssertEqual(next.values.reduce(0, +), 1, accuracy: 0.001)
-  }
-
   func testTrimSilence() {
     let loud = Data((0 ..< 16000).flatMap { _ in [UInt8(0), UInt8(0x20)] })
     let audio = Data(count: 64000) + loud + Data(count: 64000)

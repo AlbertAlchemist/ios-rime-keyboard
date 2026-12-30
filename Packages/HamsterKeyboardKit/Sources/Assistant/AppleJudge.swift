@@ -1,4 +1,5 @@
 import Foundation
+import NaturalLanguage
 #if canImport(FoundationModels)
 import FoundationModels
 #endif
@@ -11,12 +12,15 @@ enum AppleJudge {
   private static let persons: [Character] = ["他", "她", "它"]
 
   /// 供选择的写法，第一个是输入法原来的首选。只有一种时不用问
-  static func options(first: String, others: [String]) -> [String] {
+  /// 整句只给三个：给五个时更容易挑错
+  static func options(first: String, others: [String], homophones: [String] = []) -> [String] {
+    let limit = first.count >= sentence ? 3 : 5
     var result = [first]
     if let person = first.first(where: persons.contains) {
       result += persons.filter { $0 != person }.map { new in String(first.map { $0 == person ? new : $0 }) }
     }
-    for text in others where text.count == first.count && !result.contains(text) && result.count < 5 { result.append(text) }
+    for text in others + homophones where text.count == first.count && !result.contains(text) && result.count < limit
+      && text.unicodeScalars.allSatisfy(\.properties.isIdeographic) { result.append(text) }
     return result
   }
 
@@ -24,11 +28,32 @@ enum AppleJudge {
     a.count == b.count && zip(a, b).allSatisfy { $0 == $1 || (persons.contains($0) && persons.contains($1)) }
   }
 
+  /// 这么多字以上算整句
+  static let sentence = 4
+
+  /// 切成词，返回每个词是第几个字到第几个字
+  static func words(in text: String) -> [Range<Int>] {
+    let tokenizer = NLTokenizer(unit: .word)
+    tokenizer.setLanguage(.simplifiedChinese)
+    tokenizer.string = text
+    return tokenizer.tokens(for: text.startIndex ..< text.endIndex).map {
+      text.distance(from: text.startIndex, to: $0.lowerBound) ..< text.distance(from: text.startIndex, to: $0.upperBound)
+    }
+  }
+
+  static func isRefusal(_ error: String) -> Bool {
+    let error = error.lowercased()
+    return ["unsafe", "guardrail", "refusal"].contains { error.contains($0) }
+  }
+
+  /// 去掉内嵌显示的、正在打的拼音
+  static func withoutTyping(_ text: String, typing: String) -> String {
+    !typing.isEmpty && text.hasSuffix(typing) ? String(text.dropLast(typing.count)) : text
+  }
+
   /// 上文只留最近的一两句
   static func context(_ text: String, typing: String) -> String {
-    var text = text
-    if !typing.isEmpty, text.hasSuffix(typing) { text.removeLast(typing.count) }
-    return String(text.suffix(60)).replacingOccurrences(of: "\n", with: " ").trimmingCharacters(in: .whitespaces)
+    String(withoutTyping(text, typing: typing).suffix(60)).replacingOccurrences(of: "\n", with: " ").trimmingCharacters(in: .whitespaces)
   }
 
   static let instructions = """

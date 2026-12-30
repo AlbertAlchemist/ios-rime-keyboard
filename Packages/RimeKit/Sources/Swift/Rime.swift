@@ -25,6 +25,8 @@ public class Rime {
   private var isFirstRun = true
 
   private var traits: IRimeTraits?
+  /// 正在用的用户目录
+  public var userDataFolder: URL? { traits?.userDataDir.map { URL(fileURLWithPath: $0, isDirectory: true) } }
 
   /// rime session
   private var session: RimeSessionId = 0

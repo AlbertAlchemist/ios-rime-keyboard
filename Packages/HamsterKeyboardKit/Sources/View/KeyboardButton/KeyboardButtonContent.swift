@@ -49,7 +49,7 @@ public class KeyboardButtonContentView: NibLessView {
 
   /// 上划 Label
   private lazy var upSwipeLabel: UILabel = {
-    let label = UILabel(frame: .zero)
+    let label = KeyTextLabel(frame: .zero)
     label.numberOfLines = 1
     label.textAlignment = .center
     label.adjustsFontSizeToFitWidth = true
@@ -59,7 +59,7 @@ public class KeyboardButtonContentView: NibLessView {
 
   /// 下划 Label
   private lazy var downSwipeLabel: UILabel = {
-    let label = UILabel(frame: .zero)
+    let label = KeyTextLabel(frame: .zero)
     label.numberOfLines = 1
     label.textAlignment = .center
     label.adjustsFontSizeToFitWidth = true
