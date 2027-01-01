@@ -5,7 +5,7 @@
   "speech": [
     "FunAudioLLM/SenseVoiceSmall"
   ],
-  "checked": "2026-12-30",
+  "checked": "2027-01-01",
   "recommended": {
     "openai": "gpt-6-luna",
     "claude": "claude-haiku-5-5",
